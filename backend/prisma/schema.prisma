@@ -1,0 +1,67 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  displayName  String?
+  passwordHash String
+  role         String   @default("USER") // ADMIN, USER
+  isActive     Boolean  @default(true)
+  allowSearch  Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  sentMessages  Message[]      @relation("SentMessages")
+  logs          Log[]
+  conversations Conversation[] @relation("ConversationParticipants")
+  inviteCodesCreated InviteCode[] @relation("InviteCreator")
+}
+
+model InviteCode {
+  id        Int      @id @default(autoincrement())
+  code      String   @unique
+  maxUses   Int      @default(5)
+  usedCount Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdBy Int
+  creator   User     @relation("InviteCreator", fields: [createdBy], references: [id])
+  createdAt DateTime @default(now())
+}
+
+model Conversation {
+  id          Int      @id @default(autoincrement())
+  isGroup     Boolean  @default(false)
+  name        String?
+  inviteLink  String?  @unique
+  createdAt   DateTime @default(now())
+
+  participants User[]    @relation("ConversationParticipants")
+  messages     Message[]
+}
+
+model Message {
+  id             Int          @id @default(autoincrement())
+  content        String
+  type           String       @default("text") // text, image
+  senderId       Int
+  sender         User         @relation("SentMessages", fields: [senderId], references: [id])
+  conversationId Int
+  conversation   Conversation @relation(fields: [conversationId], references: [id])
+  createdAt      DateTime     @default(now())
+}
+
+model Log {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String   // LOGIN, REGISTER, MSG_SENT, INVITE_USED, INVITE_CREATED
+  ip        String
+  meta      String?  // اطلاعات اضافی JSON
+  createdAt DateTime @default(now())
+}
