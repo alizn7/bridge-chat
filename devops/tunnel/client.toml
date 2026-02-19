@@ -1,0 +1,7 @@
+# config روی سرور اصلی (داخل ایران)
+[client]
+remote_addr = "RELAY_SERVER_IP:2333"  # آی‌پی سرور خارج از ایران
+
+[client.services.bridge]
+token = "CHANGE_THIS_SECRET_TOKEN"  # همان token روی سرور
+local_addr = "127.0.0.1:80"

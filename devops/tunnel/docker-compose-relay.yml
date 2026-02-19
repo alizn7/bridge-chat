@@ -1,0 +1,17 @@
+# این فایل را روی سرور relay (خارج از ایران) اجرا کنید
+version: '3.8'
+
+services:
+  rathole-server:
+    image: rapiz1/rathole:latest
+    container_name: bridge_relay
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "2333:2333"  # control port
+    volumes:
+      - ./server.toml:/app/server.toml:ro
+    command: --server /app/server.toml
+
+volumes: {}
