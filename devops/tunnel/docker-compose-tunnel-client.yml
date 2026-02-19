@@ -1,0 +1,14 @@
+# این فایل را روی سرور اصلی (داخل ایران) اجرا کنید
+version: '3.8'
+
+services:
+  rathole-client:
+    image: rapiz1/rathole:latest
+    container_name: bridge_tunnel_client
+    restart: unless-stopped
+    volumes:
+      - ./client.toml:/app/client.toml:ro
+    command: --client /app/client.toml
+    network_mode: host
+
+volumes: {}
