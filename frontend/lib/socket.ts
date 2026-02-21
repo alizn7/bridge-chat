@@ -11,8 +11,13 @@ export const getSocket = (): Socket => {
       auth: { token },
       autoConnect: true,
       reconnection: true,
-      reconnectionAttempts: 5,
+      // Previously reconnectionAttempts was 5, so after a few drops the socket
+      // gave up permanently and the user had to refresh to send messages.
+      // Retry indefinitely with capped back-off instead.
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
+      reconnectionDelayMax: 10000,
+      timeout: 20000,
       path: '/socket.io/',
     });
   }

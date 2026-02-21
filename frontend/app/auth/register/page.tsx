@@ -56,7 +56,7 @@ export default function RegisterPage() {
                 type="text"
                 value={form.inviteCode}
                 onChange={(e) => setForm({ ...form, inviteCode: e.target.value.toUpperCase() })}
-                placeholder="BRIDGE2024"
+                placeholder="INVITE-CODE"
                 className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition-colors font-mono tracking-widest"
                 required
                 dir="ltr"
