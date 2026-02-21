@@ -13,12 +13,17 @@ export const searchUsers = async (query: string, requesterId: number, ip: string
 
   await logAction('USER_SEARCH', ip, requesterId, { query: cleanQuery });
 
+  // Admins are always discoverable, even if they have allowSearch = false,
+  // so that any member can start a direct chat with support.
   const users = await prisma.user.findMany({
     where: {
       username: { contains: cleanQuery, mode: 'insensitive' },
-      allowSearch: true,
       isActive: true,
-      NOT: { id: requesterId }, // خودم نباشم
+      NOT: { id: requesterId }, // exclude self
+      OR: [
+        { allowSearch: true },
+        { role: 'ADMIN' },
+      ],
     },
     select: {
       id: true,

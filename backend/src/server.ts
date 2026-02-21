@@ -14,10 +14,21 @@ import { consoleLog } from './utils/logger';
 const app = express();
 const httpServer = createServer(app);
 
+// FRONTEND_URL may contain a comma-separated list of allowed origins, e.g.
+//   FRONTEND_URL=https://example.com,https://www.example.com
+// This matters once a domain + "www" + CDN are in play: the browser sends the
+// real Origin header and the backend must allow every variant or CORS blocks it.
+const allowedOrigins = (process.env.FRONTEND_URL || '*')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const corsOrigin = allowedOrigins.includes('*') ? '*' : allowedOrigins;
+
 // Socket.io
 const io = new SocketIOServer(httpServer, {
   cors: {
-    origin: process.env.FRONTEND_URL || '*',
+    origin: corsOrigin,
     credentials: true,
   },
   path: '/socket.io/',
@@ -29,7 +40,7 @@ app.use(helmet({
 }));
 
 app.use(cors({
-  origin: process.env.FRONTEND_URL || '*',
+  origin: corsOrigin,
   credentials: true,
 }));
 
