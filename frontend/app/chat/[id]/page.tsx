@@ -63,12 +63,43 @@ export default function ConversationPage() {
     sendMessage(content, convId);
   };
 
-  const shareInviteLink = () => {
-    if (conversation?.inviteLink) {
-      const link = `${window.location.origin}/join/${conversation.inviteLink}`;
-      navigator.clipboard.writeText(link).then(() => {
-        toast.success('لینک دعوت کپی شد!');
-      });
+  // navigator.clipboard is only defined in secure contexts (HTTPS / localhost).
+  // Over plain HTTP it is undefined and throws, which is why the share button
+  // appeared to do nothing before TLS was set up. Fall back to a hidden
+  // textarea + execCommand so copying works on any origin.
+  const copyToClipboard = async (text: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      /* fall through to legacy path */
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const shareInviteLink = async () => {
+    if (!conversation?.inviteLink) return;
+    const link = `${window.location.origin}/join/${conversation.inviteLink}`;
+    const ok = await copyToClipboard(link);
+    if (ok) {
+      toast.success('لینک دعوت کپی شد!');
+    } else {
+      toast.error('کپی نشد — لینک: ' + link);
     }
   };
 

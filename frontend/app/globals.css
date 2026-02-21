@@ -2,7 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── فونت وزیر ── لوکال، بدون CDN */
+/* ── Local Vazirmatn font (optional) ──
+   Self-hosted so the app keeps working on a national / offline network with no
+   external CDN. The binaries are NOT committed (see frontend/public/fonts/README).
+   If the files are absent the `font-display: swap` + the system-font fallback in
+   the `body` rule below take over automatically, so the UI still renders cleanly. */
 @font-face {
   font-family: 'Vazir';
   src: url('/fonts/Vazir.woff2') format('woff2'),
