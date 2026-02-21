@@ -14,9 +14,9 @@ services:
     container_name: bridge_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: bridge_chat
-      POSTGRES_USER: bridge_user
-      POSTGRES_PASSWORD: CHANGE_DB_PASS
+      POSTGRES_DB: ${POSTGRES_DB:-bridge_chat}
+      POSTGRES_USER: ${POSTGRES_USER:-bridge_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
@@ -34,12 +34,15 @@ services:
     container_name: bridge_backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://bridge_user:CHANGE_DB_PASS@postgres:5432/bridge_chat
-      JWT_SECRET: CHANGE_JWT_SECRET
-      JWT_EXPIRES_IN: 7d
+      DATABASE_URL: postgresql://${POSTGRES_USER:-bridge_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-bridge_chat}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
       NODE_ENV: production
       PORT: 4000
-      FRONTEND_URL: http://YOUR_SERVER_IP
+      FRONTEND_URL: ${FRONTEND_URL:-http://YOUR_SERVER_IP}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      ADMIN_INVITE_CODE: ${ADMIN_INVITE_CODE:-FIRST_INVITE}
     depends_on:
       postgres:
         condition: service_healthy
@@ -58,11 +61,15 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile
+      args:
+        # These are read at build time and inlined into the client bundle.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://YOUR_SERVER_IP/api}
+        NEXT_PUBLIC_SOCKET_URL: ${NEXT_PUBLIC_SOCKET_URL:-http://YOUR_SERVER_IP}
     container_name: bridge_frontend
     restart: unless-stopped
     environment:
-      NEXT_PUBLIC_API_URL: http://YOUR_SERVER_IP/api
-      NEXT_PUBLIC_SOCKET_URL: http://YOUR_SERVER_IP
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://YOUR_SERVER_IP/api}
+      NEXT_PUBLIC_SOCKET_URL: ${NEXT_PUBLIC_SOCKET_URL:-http://YOUR_SERVER_IP}
       NEXT_TELEMETRY_DISABLED: 1
     depends_on:
       backend:
