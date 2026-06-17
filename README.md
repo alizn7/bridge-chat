@@ -149,7 +149,7 @@ bridge-chat/
 
 ## لایسنس
 
-MIT — به [`LICENSE`](LICENSE) نگاه کن.
+MIT —  [`LICENSE`](LICENSE)
 
 </div>
 
