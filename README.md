@@ -1,11 +1,11 @@
-# Bridge Chat (پل)
+# Bridge Chat (پلترنت)
 
 **[فارسی](#فارسی) · [English](#english)**
 
 ---
 
 <a name="فارسی"></a>
-<div dir="rtl">
+<div dir="rtl" align="right">
 
 # پل (Bridge Chat)
 
@@ -29,17 +29,19 @@
 
 سه سرویسِ کانتینری‌شده به‌علاوه‌ی یک reverse proxy (nginx)، همه روی یک شبکه‌ی bridge خصوصیِ Docker. فقط پورت ۸۰ به host باز است.
 
+<div dir="ltr" align="left">
+
 ```
-                مرورگر
+                Browser
                    |  HTTPS
                    v
         +----------------------+
-        | CDN (پایان‌دهی TLS)   |   <- SSL offloading: HTTPS به کاربر،
-        +----------------------+      HTTP به سمت origin
+        | CDN (TLS termination)|   <- SSL offloading: HTTPS to user,
+        +----------------------+      HTTP to origin
                    |  HTTP
                    v
         +----------------------+
-        |   nginx  (پورت 80)   |
+        |   nginx  (port 80)   |
         +----------+-----------+
                    |
    +---------------+------------------------+
@@ -50,6 +52,8 @@
                                                      |
                                backend:4000 -->  postgres:5432
 ```
+
+</div>
 
 | لایه     | تکنولوژی                                            | مسئولیت                                       |
 |----------|-----------------------------------------------------|-----------------------------------------------|
@@ -62,21 +66,24 @@
 
 پیش‌نیاز: Docker و Docker Compose.
 
-```bash
-# ۱. پیکربندی
-cp .env.example .env
-#    سپس .env را ویرایش کن و مقادیر قوی بگذار برای:
-#    POSTGRES_PASSWORD, JWT_SECRET, ADMIN_PASSWORD
-#    (تولید secret:  openssl rand -hex 48)
+<div dir="ltr" align="left">
 
-# ۲. build و اجرا
+```bash
+# 1. Configure  (پیکربندی)
+cp .env.example .env
+#    set strong values for: POSTGRES_PASSWORD, JWT_SECRET, ADMIN_PASSWORD
+#    generate a secret:  openssl rand -hex 48
+
+# 2. Build & run  (build و اجرا)
 cd devops
 docker compose up -d --build
 
-# ۳. باز کردن
-#    اپ:    http://localhost
-#    ادمین: http://localhost/admin   (با ADMIN_USERNAME / ADMIN_PASSWORD)
+# 3. Open  (باز کردن)
+#    App:   http://localhost
+#    Admin: http://localhost/admin   (ADMIN_USERNAME / ADMIN_PASSWORD)
 ```
+
+</div>
 
 در اولین بوت، کانتینر بک‌اند به‌صورت خودکار schema دیتابیس را می‌سازد و اولین کاربر ادمین و کد دعوت را از مقادیر `.env` می‌سازد (seed).
 
@@ -92,6 +99,8 @@ docker compose up -d --build
 - اگر یک CDN عهده‌دار TLS است، پروتکل origin را روی **HTTP** بگذار (origin، یعنی nginx، روی پورت ۸۰ گوش می‌دهد) و عبور **WebSocket** را فعال کن.
 
 ## ساختار پروژه
+
+<div dir="ltr" align="left">
 
 ```
 bridge-chat/
@@ -121,6 +130,8 @@ bridge-chat/
 |   `-- RESUME.md           # خلاصه‌ی پروژه برای رزومه
 `-- .env.example
 ```
+
+</div>
 
 ## نکات امنیتی
 
