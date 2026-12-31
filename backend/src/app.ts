@@ -6,6 +6,7 @@ import { Server as SocketIOServer } from 'socket.io';
 import { config } from './config';
 import { prisma } from './db';
 import authRoutes from './routes/auth.routes';
+import chatRoutes from './routes/chat.routes';
 import { setupSocketHandlers } from './sockets/chat.socket';
 import { handle, HttpError } from './utils/http';
 import { consoleLog } from './utils/logger';
@@ -32,6 +33,7 @@ export const createApp = () => {
   );
 
   app.use('/auth', authRoutes);
+  app.use('/', chatRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'مسیر پیدا نشد' });

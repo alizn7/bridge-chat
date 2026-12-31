@@ -2,9 +2,29 @@ import { Server, Socket } from 'socket.io';
 import { prisma } from '../db';
 import { SessionUser, resolveSession } from '../middleware/auth.middleware';
 import { addSocket, convRoom, isOnline, removeSocket, setIO, userRoom } from '../realtime';
+import { sendMessage } from '../services/message.service';
+import { HttpError, idParam, optionalId } from '../utils/http';
 import { consoleLog } from '../utils/logger';
 
+const BURST = 20;
+const PER_SECOND = 2;
+
+type Ack = (reply: Record<string, unknown>) => void;
+
 const conversationRooms = (socket: Socket) => [...socket.rooms].filter((r) => r.startsWith('conversation:'));
+
+const createBucket = () => {
+  let tokens = BURST;
+  let last = Date.now();
+  return () => {
+    const now = Date.now();
+    tokens = Math.min(BURST, tokens + ((now - last) / 1000) * PER_SECOND);
+    last = now;
+    if (tokens < 1) return false;
+    tokens -= 1;
+    return true;
+  };
+};
 
 export const setupSocketHandlers = (io: Server): void => {
   setIO(io);
@@ -22,8 +42,28 @@ export const setupSocketHandlers = (io: Server): void => {
 
   io.on('connection', async (socket) => {
     const user = socket.data.user as SessionUser;
+    const allow = createBucket();
 
     // Listeners are attached before the first await so early events are not lost.
+    socket.on('message:send', async (data: Record<string, unknown>, ack?: Ack) => {
+      const reply: Ack = typeof ack === 'function' ? ack : () => undefined;
+      try {
+        if (!allow()) return reply({ error: 'خیلی سریع پیام می‌فرستید. کمی صبر کنید', retry: true });
+        const { message } = await sendMessage(user.id, {
+          conversationId: idParam(data?.conversationId),
+          clientId: typeof data.clientId === 'string' ? data.clientId.slice(0, 64) : undefined,
+          content: typeof data.content === 'string' ? data.content : '',
+          replyToId: optionalId(data.replyToId),
+          attachmentId: typeof data.attachmentId === 'string' ? data.attachmentId : undefined,
+        });
+        reply({ message });
+      } catch (error) {
+        if (error instanceof HttpError) return reply({ error: error.message });
+        consoleLog('ERROR', 'message:send failed', error);
+        reply({ error: 'پیام ذخیره نشد', retry: true });
+      }
+    });
+
     socket.on('typing', (data: Record<string, unknown>) => {
       const room = convRoom(Number(data?.conversationId));
       if (!socket.rooms.has(room)) return;

@@ -1,0 +1,163 @@
+import { Prisma } from '@prisma/client';
+import { config } from '../config';
+import { prisma } from '../db';
+import { emitToConversation } from '../realtime';
+import { badRequest, forbidden } from '../utils/http';
+
+const PAGE = 40;
+
+const include = {
+  sender: { select: { id: true, username: true, displayName: true, avatar: true } },
+  attachment: {
+    select: { id: true, kind: true, name: true, mime: true, size: true, width: true, height: true, duration: true },
+  },
+  reactions: { select: { emoji: true, userId: true }, orderBy: { createdAt: 'asc' } },
+  replyTo: {
+    select: {
+      id: true,
+      content: true,
+      type: true,
+      deletedAt: true,
+      sender: { select: { id: true, username: true, displayName: true } },
+    },
+  },
+} satisfies Prisma.MessageInclude;
+
+type MessageRow = Prisma.MessageGetPayload<{ include: typeof include }>;
+
+export const toMessageDto = (m: MessageRow) => {
+  const reactions = new Map<string, number[]>();
+  for (const r of m.reactions) reactions.set(r.emoji, [...(reactions.get(r.emoji) ?? []), r.userId]);
+
+  return {
+    id: m.id,
+    clientId: m.clientId,
+    conversationId: m.conversationId,
+    type: m.type,
+    content: m.content,
+    sender: m.sender,
+    attachment: m.attachment,
+    reactions: [...reactions].map(([emoji, userIds]) => ({ emoji, userIds })),
+    replyTo: m.replyTo && {
+      id: m.replyTo.id,
+      type: m.replyTo.type,
+      content: m.replyTo.content.slice(0, 160),
+      deleted: Boolean(m.replyTo.deletedAt),
+      sender: m.replyTo.sender,
+    },
+    editedAt: m.editedAt,
+    deletedAt: m.deletedAt,
+    createdAt: m.createdAt,
+  };
+};
+
+export const assertMember = async (conversationId: number, userId: number) => {
+  const membership = await prisma.membership.findUnique({
+    where: { conversationId_userId: { conversationId, userId } },
+    include: { conversation: { select: { isGroup: true } } },
+  });
+  if (!membership) throw forbidden('شما عضو این گفت‌وگو نیستید');
+  return membership;
+};
+
+export interface SendInput {
+  conversationId: number;
+  clientId?: string;
+  content: string;
+  replyToId?: number;
+  attachmentId?: string;
+}
+
+export const sendMessage = async (senderId: number, input: SendInput) => {
+  const { conversationId, clientId } = input;
+  const content = input.content.trim();
+
+  if (content.length > config.maxMessageLength) throw badRequest('پیام خیلی بلند است');
+  if (!content && !input.attachmentId) throw badRequest('پیام خالی است');
+  await assertMember(conversationId, senderId);
+
+  const findSent = () =>
+    clientId
+      ? prisma.message.findUnique({ where: { senderId_clientId: { senderId, clientId } }, include })
+      : Promise.resolve(null);
+
+  const already = await findSent();
+  if (already) return { message: toMessageDto(already), duplicate: true };
+
+  if (input.replyToId) {
+    const target = await prisma.message.findFirst({ where: { id: input.replyToId, conversationId }, select: { id: true } });
+    if (!target) throw badRequest('پیامی که به آن پاسخ می‌دهید پیدا نشد');
+  }
+
+  try {
+    const message = await prisma.$transaction(async (tx) => {
+      let type = 'text';
+      if (input.attachmentId) {
+        const attachment = await tx.attachment.findFirst({
+          where: { id: input.attachmentId, uploaderId: senderId, messageId: null },
+        });
+        if (!attachment) throw badRequest('فایل پیدا نشد. دوباره بفرستید');
+        type = attachment.kind;
+      }
+      const created = await tx.message.create({
+        data: {
+          type,
+          content,
+          clientId,
+          senderId,
+          conversationId,
+          replyToId: input.replyToId,
+          attachment: input.attachmentId ? { connect: { id: input.attachmentId } } : undefined,
+        },
+        include,
+      });
+      await tx.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: created.createdAt } });
+      await tx.membership.update({
+        where: { conversationId_userId: { conversationId, userId: senderId } },
+        data: { lastReadId: created.id },
+      });
+      return created;
+    });
+    const dto = toMessageDto(message);
+    emitToConversation(conversationId, 'message:new', dto);
+    return { message: dto, duplicate: false };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const raced = await findSent();
+      if (raced) return { message: toMessageDto(raced), duplicate: true };
+    }
+    throw error;
+  }
+};
+
+export const getMessages = async (
+  conversationId: number,
+  userId: number,
+  cursor: { before?: number; after?: number; around?: number }
+) => {
+  await assertMember(conversationId, userId);
+  const older = (lt: number | undefined, take: number) =>
+    prisma.message.findMany({
+      where: { conversationId, id: lt ? { lt } : undefined },
+      include,
+      orderBy: { id: 'desc' },
+      take: take + 1,
+    });
+  const newer = (gt: number, take: number) =>
+    prisma.message.findMany({ where: { conversationId, id: { gt } }, include, orderBy: { id: 'asc' }, take: take + 1 });
+
+  if (cursor.after) {
+    const rows = await newer(cursor.after, 200);
+    return { messages: rows.slice(0, 200).map(toMessageDto), hasMore: true, hasNewer: rows.length > 200 };
+  }
+  if (cursor.around) {
+    const [before, after] = await Promise.all([older(cursor.around + 1, PAGE / 2), newer(cursor.around, PAGE / 2)]);
+    return {
+      messages: [...before.slice(0, PAGE / 2).reverse(), ...after.slice(0, PAGE / 2)].map(toMessageDto),
+      hasMore: before.length > PAGE / 2,
+      hasNewer: after.length > PAGE / 2,
+    };
+  }
+  const rows = await older(cursor.before, PAGE);
+  return { messages: rows.slice(0, PAGE).reverse().map(toMessageDto), hasMore: rows.length > PAGE, hasNewer: false };
+};

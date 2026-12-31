@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import type { AddressInfo } from 'node:net';
+import { Client } from 'pg';
+import { io as connect, Socket } from 'socket.io-client';
+
+// Runs against a throwaway database: set TEST_DATABASE_URL to a server where the
+// user may create databases.
+const serverUrl = new URL(process.env.TEST_DATABASE_URL || 'postgresql://postgres@localhost:5432/postgres');
+const dbName = `gozar_test_${Date.now()}`;
+const dbUrl = new URL(serverUrl);
+dbUrl.pathname = `/${dbName}`;
+
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = dbUrl.toString();
+process.env.UPLOAD_DIR = mkdtempSync(path.join(tmpdir(), 'gozar-'));
+
+type Json = Record<string, any>;
+let base = '';
+let stop: () => Promise<void>;
+let prisma: typeof import('../src/db').prisma;
+const sockets: Socket[] = [];
+
+const admin = async (sql: string) => {
+  const db = new Client({ connectionString: serverUrl.toString() });
+  await db.connect();
+  await db.query(sql).finally(() => db.end());
+};
+
+const call = async (method: string, url: string, token?: string, body?: unknown) => {
+  const form = body instanceof FormData;
+  const res = await fetch(base + url, {
+    method,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(body && !form ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: form ? body : body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, body: (await res.json()) as Json };
+};
+
+const register = async (username: string, inviteCode = 'TESTCODE') => {
+  const res = await call('POST', '/auth/register', undefined, { username, password: 'secret123', inviteCode });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  return { token: res.body.token as string, id: res.body.user.id as number, username };
+};
+
+const open = async (token: string) => {
+  const socket = connect(base, { auth: { token }, path: '/socket.io/', reconnection: false, forceNew: true });
+  sockets.push(socket);
+  const events: Array<{ event: string; data: Json }> = [];
+  socket.onAny((event, data) => events.push({ event, data }));
+  await new Promise<void>((resolve, reject) => {
+    socket.once('ready', () => resolve());
+    socket.once('connect_error', reject);
+  });
+  const wait = async (event: string, match: (d: Json) => boolean = () => true) => {
+    for (let i = 0; i < 100; i++) {
+      const hit = events.find((e) => e.event === event && match(e.data));
+      if (hit) return hit.data;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error(`No "${event}" event arrived`);
+  };
+  return { socket, events, wait, send: (data: Json) => socket.emitWithAck('message:send', data) as Promise<Json> };
+};
+
+before(async () => {
+  await admin(`CREATE DATABASE ${dbName}`);
+  const { migrate } = await import('../src/utils/migrate');
+  await migrate(process.env.DATABASE_URL);
+  ({ prisma } = await import('../src/db'));
+  const bcrypt = (await import('bcrypt')).default;
+  const root = await prisma.user.create({
+    data: { username: 'root', role: 'ADMIN', passwordHash: await bcrypt.hash('rootpass', 4) },
+  });
+  await prisma.inviteCode.create({ data: { code: 'TESTCODE', maxUses: 100, createdBy: root.id } });
+
+  const { createApp } = await import('../src/app');
+  const { httpServer, io } = createApp();
+  await new Promise<void>((r) => httpServer.listen(0, r));
+  base = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}`;
+  stop = async () => {
+    await new Promise<void>((r) => io.close(() => r()));
+    await prisma.$disconnect();
+  };
+});
+
+after(async () => {
+  sockets.forEach((s) => s.disconnect());
+  await stop?.();
+  await admin(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+});
+
+const login = async (username: string, password: string) => call('POST', '/auth/login', undefined, { username, password });
+
+test('usernames are unique regardless of letter case', async () => {
+  await register('casey');
+  const res = await call('POST', '/auth/register', undefined, { username: 'CASEY', password: 'secret123', inviteCode: 'TESTCODE' });
+  assert.equal(res.status, 400);
+  assert.match(res.body.error, /قبلاً ثبت شده/);
+});
+
+test('messages reach members in real time and never outsiders', async () => {
+  const [a, b, eve] = [await register('alice'), await register('bob'), await register('eve')];
+  const [sa, sb, se] = [await open(a.token), await open(b.token), await open(eve.token)];
+  const { conversation } = (await call('POST', `/conversations/direct/${b.id}`, a.token)).body;
+  const again = (await call('POST', `/conversations/direct/${a.id}`, b.token)).body;
+  assert.equal(again.conversation.id, conversation.id);
+
+  // Version 1 let any signed-in client join any room by its number.
+  se.socket.emit('conversation:join', conversation.id);
+  const reply = await sa.send({ conversationId: conversation.id, clientId: 'c1', content: 'سلام' });
+  assert.equal(reply.message.content, 'سلام');
+  await sb.wait('message:new', (m) => m.id === reply.message.id);
+
+  const blocked = await se.send({ conversationId: conversation.id, clientId: 'x', content: 'hi' });
+  assert.ok(blocked.error);
+  assert.equal((await call('GET', `/conversations/${conversation.id}/messages`, eve.token)).status, 403);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(se.events.filter((e) => e.event === 'message:new').length, 0);
+});
+
+test('resending with the same clientId stores one message', async () => {
+  const [a, b] = [await register('dup1'), await register('dup2')];
+  const sa = await open(a.token);
+  const { conversation } = (await call('POST', `/conversations/direct/${b.id}`, a.token)).body;
+  const input = { conversationId: conversation.id, clientId: 'same', content: 'once' };
+  const replies = await Promise.all([sa.send(input), sa.send(input), sa.send(input)]);
+  assert.equal(new Set(replies.map((r) => r.message.id)).size, 1);
+  assert.equal(await prisma.message.count({ where: { conversationId: conversation.id } }), 1);
+});
+
+test('presence stays online until the last tab closes', async () => {
+  const [a, b] = [await register('tabs'), await register('watcher')];
+  await call('POST', `/conversations/direct/${b.id}`, a.token);
+  const sb = await open(b.token);
+  const [t1, t2] = [await open(a.token), await open(a.token)];
+  await sb.wait('presence', (d) => d.userId === a.id && d.online);
+  t1.socket.disconnect();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(!sb.events.some((e) => e.event === 'presence' && e.data.online === false));
+  t2.socket.disconnect();
+  await sb.wait('presence', (d) => d.userId === a.id && !d.online);
+});

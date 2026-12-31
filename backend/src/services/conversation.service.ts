@@ -1,0 +1,118 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from '../db';
+import { emitToConversation, isOnline, joinConversation } from '../realtime';
+import { badRequest, notFound } from '../utils/http';
+import { assertMember } from './message.service';
+
+const preview = {
+  id: true,
+  type: true,
+  content: true,
+  deletedAt: true,
+  createdAt: true,
+  sender: { select: { id: true, username: true, displayName: true } },
+  attachment: { select: { name: true } },
+} satisfies Prisma.MessageSelect;
+
+const include = {
+  members: {
+    include: {
+      user: { select: { id: true, username: true, displayName: true, avatar: true, lastSeenAt: true, isActive: true } },
+    },
+    orderBy: { joinedAt: 'asc' },
+  },
+  messages: { orderBy: { id: 'desc' }, take: 1, select: preview },
+  pinnedMessage: { select: preview },
+} satisfies Prisma.ConversationInclude;
+
+type Row = Prisma.ConversationGetPayload<{ include: typeof include }>;
+
+const shorten = <T extends { content: string }>(m: T | null | undefined): T | null =>
+  m ? { ...m, content: m.content.slice(0, 160) } : null;
+
+const toDto = (c: Row, viewerId: number, unread: number) => {
+  const mine = c.members.find((m) => m.userId === viewerId);
+  return {
+    id: c.id,
+    isGroup: c.isGroup,
+    name: c.name,
+    avatar: c.avatar,
+    inviteLink: c.inviteLink,
+    role: mine?.role ?? 'MEMBER',
+    muted: mine?.muted ?? false,
+    lastReadId: mine?.lastReadId ?? 0,
+    unread,
+    lastMessageAt: c.lastMessageAt,
+    lastMessage: shorten(c.messages[0]),
+    pinned: shorten(c.pinnedMessage),
+    members: c.members.map((m) => ({
+      id: m.user.id,
+      username: m.user.username,
+      displayName: m.user.displayName,
+      avatar: m.user.avatar,
+      lastSeenAt: m.user.lastSeenAt,
+      online: isOnline(m.userId),
+      role: m.role,
+      lastReadId: m.lastReadId,
+    })),
+  };
+};
+
+const countUnread = async (userId: number, conversationId?: number) => {
+  const rows = await prisma.$queryRaw<Array<{ id: number; unread: number }>>`
+    SELECT ms."conversationId" AS id, COUNT(m."id")::int AS unread
+    FROM "Membership" ms
+    JOIN "Message" m ON m."conversationId" = ms."conversationId" AND m."id" > ms."lastReadId"
+    WHERE ms."userId" = ${userId} AND m."senderId" <> ${userId} AND m."deletedAt" IS NULL AND m."type" <> 'system'
+      AND (${conversationId ?? null}::int IS NULL OR ms."conversationId" = ${conversationId ?? null}::int)
+    GROUP BY ms."conversationId"`;
+  return new Map(rows.map((r) => [r.id, r.unread]));
+};
+
+export const listConversations = async (userId: number) => {
+  const [rows, unread] = await Promise.all([
+    prisma.conversation.findMany({
+      where: { members: { some: { userId } } },
+      include,
+      orderBy: { lastMessageAt: 'desc' },
+    }),
+    countUnread(userId),
+  ]);
+  return rows.map((c) => toDto(c, userId, unread.get(c.id) ?? 0));
+};
+
+export const getConversation = async (id: number, userId: number) => {
+  await assertMember(id, userId);
+  const [row, unread] = await Promise.all([
+    prisma.conversation.findUniqueOrThrow({ where: { id }, include }),
+    countUnread(userId, id),
+  ]);
+  return toDto(row, userId, unread.get(id) ?? 0);
+};
+
+const changed = (id: number) => emitToConversation(id, 'conversation:changed', { id });
+
+export const startDirect = async (userId: number, targetId: number) => {
+  if (userId === targetId) throw badRequest('نمی‌توانید با خودتان گفت‌وگو کنید');
+  const target = await prisma.user.findFirst({ where: { id: targetId, isActive: true }, select: { id: true } });
+  if (!target) throw notFound('کاربر پیدا نشد');
+
+  const directKey = `${Math.min(userId, targetId)}:${Math.max(userId, targetId)}`;
+  const existing = await prisma.conversation.findUnique({ where: { directKey }, select: { id: true } });
+  if (existing) return getConversation(existing.id, userId);
+
+  try {
+    const { id } = await prisma.conversation.create({
+      data: { directKey, members: { create: [{ userId }, { userId: targetId }] } },
+    });
+    joinConversation([userId, targetId], id);
+    changed(id);
+    return getConversation(id, userId);
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const raced = await prisma.conversation.findUniqueOrThrow({ where: { directKey }, select: { id: true } });
+      return getConversation(raced.id, userId);
+    }
+    throw error;
+  }
+};
