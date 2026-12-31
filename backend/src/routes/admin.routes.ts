@@ -7,6 +7,8 @@ const router = Router();
 
 router.use(authenticate, requireAdmin);
 
+router.get('/logs', handle(c.logs));
+
 router.get('/users', handle(c.users));
 router.get('/users/:id', handle(c.user));
 router.patch('/users/:id/toggle-active', handle(c.toggleActive));

@@ -47,3 +47,7 @@ export const toggleInvite = async (req: AuthRequest, res: Response) => {
 export const deleteInvite = async (req: AuthRequest, res: Response) => {
   res.json(await invites.deleteInvite(idParam(req.params.id), req.user.id, ip(req)));
 };
+
+export const logs = async (req: AuthRequest, res: Response) => {
+  res.json(await admin.listLogs(pageParam(req.query.page), text(req.query.group, 20) || undefined));
+};

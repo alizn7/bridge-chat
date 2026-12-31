@@ -7,6 +7,14 @@ import { badRequest, notFound } from '../utils/http';
 import { logAction } from '../utils/logger';
 import { removeFiles } from './upload.service';
 
+const LOG_GROUPS: Record<string, string[]> = {
+  login: ['LOGIN'],
+  failed: ['LOGIN_FAILED'],
+  invite: ['REGISTER', 'INVITE_CREATED', 'INVITE_TOGGLED', 'INVITE_DELETED', 'INVITE_USED'],
+  group: ['GROUP_CREATED', 'GROUP_JOINED', 'GROUP_LEFT', 'GROUP_MEMBER_REMOVED'],
+  role: ['ROLE_CHANGED'],
+  account: ['USER_ACTIVATED', 'USER_DEACTIVATED', 'USER_DELETED', 'PASSWORD_CHANGED', 'PASSWORD_RESET'],
+};
 // Version 1 logged every message and search. Those rows are hidden, not shown as activity.
 const HIDDEN = ['MSG_SENT', 'USER_SEARCH', 'CONVERSATION_STARTED'];
 
@@ -150,4 +158,20 @@ export const deleteUser = async (id: number, adminId: number, ip: string) => {
   await removeFiles(files.map((f) => f.id));
   await logAction('USER_DELETED', ip, adminId, { targetUsername: user.username });
   return { success: true };
+};
+
+export const listLogs = async (page: number, group?: string, limit = 30) => {
+  const actions = group ? LOG_GROUPS[group] : undefined;
+  const where: Prisma.LogWhereInput = { action: actions ? { in: actions } : { notIn: HIDDEN } };
+  const [logs, total] = await Promise.all([
+    prisma.log.findMany({
+      where,
+      include: { user: logUser },
+      orderBy: { id: 'desc' },
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    prisma.log.count({ where }),
+  ]);
+  return { logs: await withTargets(logs), total, page, totalPages: Math.max(1, Math.ceil(total / limit)) };
 };
