@@ -175,3 +175,13 @@ export const markRead = async (conversationId: number, userId: number, messageId
   });
   if (moved.count > 0) emitToConversation(conversationId, 'read', { conversationId, userId, lastReadId: target.id });
 };
+
+export const getMedia = async (conversationId: number, userId: number) => {
+  await assertMember(conversationId, userId);
+  return prisma.attachment.findMany({
+    where: { kind: 'image', message: { conversationId, deletedAt: null } },
+    select: { id: true, name: true, width: true, height: true, messageId: true },
+    orderBy: { messageId: 'desc' },
+    take: 60,
+  });
+};

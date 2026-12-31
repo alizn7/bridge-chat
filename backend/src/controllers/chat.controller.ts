@@ -2,7 +2,8 @@ import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth.middleware';
 import * as conversations from '../services/conversation.service';
 import * as messages from '../services/message.service';
-import { idParam, optionalId } from '../utils/http';
+import { AttachmentKind, saveUpload } from '../services/upload.service';
+import { badRequest, idParam, optionalId } from '../utils/http';
 
 const ip = (req: AuthRequest) => req.ip || 'unknown';
 
@@ -22,4 +23,15 @@ export const listMessages = async (req: AuthRequest, res: Response) => {
   const { before, after, around } = req.query;
   const cursor = { before: optionalId(before), after: optionalId(after), around: optionalId(around) };
   res.json(await messages.getMessages(idParam(req.params.id), req.user.id, cursor));
+};
+
+export const listMedia = async (req: AuthRequest, res: Response) => {
+  res.json({ media: await messages.getMedia(idParam(req.params.id), req.user.id) });
+};
+
+export const uploadFile = async (req: AuthRequest, res: Response) => {
+  if (!req.file) throw badRequest('فایلی فرستاده نشده است');
+  const kind: AttachmentKind = ['image', 'voice'].includes(req.body.kind) ? req.body.kind : 'file';
+  const { id } = await saveUpload(req.file, req.user.id, kind, req.body);
+  res.status(201).json({ id });
 };
