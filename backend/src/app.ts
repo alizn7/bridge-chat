@@ -2,9 +2,11 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { createServer } from 'http';
+import { Server as SocketIOServer } from 'socket.io';
 import { config } from './config';
 import { prisma } from './db';
 import authRoutes from './routes/auth.routes';
+import { setupSocketHandlers } from './sockets/chat.socket';
 import { handle, HttpError } from './utils/http';
 import { consoleLog } from './utils/logger';
 
@@ -45,5 +47,12 @@ export const createApp = () => {
     res.status(500).json({ error: 'خطای داخلی سرور' });
   });
 
-  return { app, httpServer };
+  const io = new SocketIOServer(httpServer, {
+    path: '/socket.io/',
+    cors: { origin: config.corsOrigin },
+    maxHttpBufferSize: 100 * 1024,
+  });
+  setupSocketHandlers(io);
+
+  return { app, httpServer, io };
 };

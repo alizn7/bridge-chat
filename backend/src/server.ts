@@ -3,7 +3,7 @@ import { config } from './config';
 import { prisma } from './db';
 import { consoleLog } from './utils/logger';
 
-const { httpServer } = createApp();
+const { httpServer, io } = createApp();
 
 httpServer.listen(config.port, () => {
   consoleLog('INFO', `Backend listening on port ${config.port} (${config.nodeEnv})`);
@@ -12,7 +12,7 @@ httpServer.listen(config.port, () => {
 const shutdown = (signal: string) => {
   consoleLog('INFO', `${signal} received, shutting down`);
   setTimeout(() => process.exit(1), 8000).unref();
-  httpServer.close(async () => {
+  io.close(async () => {
     await prisma.$disconnect();
     process.exit(0);
   });
