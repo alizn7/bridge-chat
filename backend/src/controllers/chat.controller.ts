@@ -19,6 +19,15 @@ export const startDirect = async (req: AuthRequest, res: Response) => {
   res.json({ conversation: await conversations.startDirect(req.user.id, idParam(req.params.userId)) });
 };
 
+export const muteConversation = async (req: AuthRequest, res: Response) => {
+  res.json(await conversations.setMuted(idParam(req.params.id), req.user.id, Boolean(req.body.muted)));
+};
+
+export const pinMessage = async (req: AuthRequest, res: Response) => {
+  const messageId = optionalId(req.body.messageId) ?? null;
+  res.json({ conversation: await conversations.setPinned(idParam(req.params.id), req.user.id, messageId) });
+};
+
 export const listMessages = async (req: AuthRequest, res: Response) => {
   const { before, after, around } = req.query;
   const cursor = { before: optionalId(before), after: optionalId(after), around: optionalId(around) };

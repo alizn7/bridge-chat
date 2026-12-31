@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
-import { emitToConversation, isOnline, joinConversation } from '../realtime';
-import { badRequest, notFound } from '../utils/http';
+import { emitToConversation, emitToUser, isOnline, joinConversation } from '../realtime';
+import { badRequest, forbidden, notFound } from '../utils/http';
 import { assertMember } from './message.service';
 
 const preview = {
@@ -115,4 +115,27 @@ export const startDirect = async (userId: number, targetId: number) => {
     }
     throw error;
   }
+};
+
+export const setMuted = async (id: number, userId: number, muted: boolean) => {
+  await assertMember(id, userId);
+  await prisma.membership.update({ where: { conversationId_userId: { conversationId: id, userId } }, data: { muted } });
+  emitToUser(userId, 'conversation:changed', { id });
+  return { muted };
+};
+
+export const setPinned = async (id: number, userId: number, messageId: number | null) => {
+  const membership = await assertMember(id, userId);
+  if (membership.conversation.isGroup && membership.role !== 'OWNER') {
+    throw forbidden('فقط سازنده‌ی گروه می‌تواند پیام را سنجاق کند');
+  }
+  if (messageId) {
+    const message = await prisma.message.findFirst({
+      where: { id: messageId, conversationId: id, deletedAt: null, type: { not: 'system' } },
+    });
+    if (!message) throw notFound('پیام پیدا نشد');
+  }
+  await prisma.conversation.update({ where: { id }, data: { pinnedMessageId: messageId } });
+  changed(id);
+  return getConversation(id, userId);
 };

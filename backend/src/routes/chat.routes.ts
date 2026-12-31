@@ -12,6 +12,8 @@ router.use(authenticate);
 router.get('/conversations', handle(c.listConversations));
 router.post('/conversations/direct/:userId', handle(c.startDirect));
 router.get('/conversations/:id', handle(c.getConversation));
+router.put('/conversations/:id/mute', handle(c.muteConversation));
+router.put('/conversations/:id/pin', handle(c.pinMessage));
 router.get('/conversations/:id/messages', handle(c.listMessages));
 router.get('/conversations/:id/media', handle(c.listMedia));
 
