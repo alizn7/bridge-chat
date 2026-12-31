@@ -7,6 +7,12 @@ import { badRequest, idParam, optionalId, text } from '../utils/http';
 
 const ip = (req: AuthRequest) => req.ip || 'unknown';
 
+const avatar = (value: unknown, prefix: 'p' | 'g'): string | null => {
+  if (value === null || value === '') return null;
+  if (typeof value !== 'string' || !new RegExp(`^${prefix}\\d{1,2}$`).test(value)) throw badRequest('تصویر نامعتبر است');
+  return value;
+};
+
 export const listConversations = async (req: AuthRequest, res: Response) => {
   res.json({ conversations: await conversations.listConversations(req.user.id) });
 };
@@ -17,6 +23,20 @@ export const getConversation = async (req: AuthRequest, res: Response) => {
 
 export const startDirect = async (req: AuthRequest, res: Response) => {
   res.json({ conversation: await conversations.startDirect(req.user.id, idParam(req.params.userId)) });
+};
+
+export const createGroup = async (req: AuthRequest, res: Response) => {
+  const memberIds = Array.isArray(req.body.memberIds) ? req.body.memberIds.map(idParam) : [];
+  const input = { name: text(req.body.name, 60), avatar: avatar(req.body.avatar ?? null, 'g'), memberIds };
+  res.status(201).json({ conversation: await conversations.createGroup(req.user.id, input, ip(req)) });
+};
+
+export const previewInvite = async (req: AuthRequest, res: Response) => {
+  res.json({ group: await conversations.previewInvite(req.params.link, req.user.id) });
+};
+
+export const joinGroup = async (req: AuthRequest, res: Response) => {
+  res.json({ conversation: await conversations.joinByInvite(req.params.link, req.user.id, ip(req)) });
 };
 
 export const muteConversation = async (req: AuthRequest, res: Response) => {

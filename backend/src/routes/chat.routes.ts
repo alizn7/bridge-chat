@@ -11,6 +11,9 @@ router.use(authenticate);
 
 router.get('/conversations', handle(c.listConversations));
 router.post('/conversations/direct/:userId', handle(c.startDirect));
+router.post('/conversations/group', handle(c.createGroup));
+router.get('/conversations/invite/:link', handle(c.previewInvite));
+router.post('/conversations/join/:link', handle(c.joinGroup));
 router.get('/conversations/:id', handle(c.getConversation));
 router.put('/conversations/:id/mute', handle(c.muteConversation));
 router.put('/conversations/:id/pin', handle(c.pinMessage));

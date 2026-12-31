@@ -132,6 +132,15 @@ export const sendMessage = async (senderId: number, input: SendInput) => {
   }
 };
 
+export const addSystemMessage = async (conversationId: number, actorId: number, content: string) => {
+  const message = await prisma.message.create({
+    data: { type: 'system', content, senderId: actorId, conversationId },
+    include,
+  });
+  await prisma.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: message.createdAt } });
+  emitToConversation(conversationId, 'message:new', toMessageDto(message));
+};
+
 export const getMessages = async (
   conversationId: number,
   userId: number,

@@ -1,8 +1,12 @@
+import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
 import { emitToConversation, emitToUser, isOnline, joinConversation } from '../realtime';
 import { badRequest, forbidden, notFound } from '../utils/http';
-import { assertMember } from './message.service';
+import { logAction } from '../utils/logger';
+import { addSystemMessage, assertMember } from './message.service';
+
+const MAX_GROUP_SIZE = 200;
 
 const preview = {
   id: true,
@@ -115,6 +119,78 @@ export const startDirect = async (userId: number, targetId: number) => {
     }
     throw error;
   }
+};
+
+export const createGroup = async (
+  creatorId: number,
+  input: { name: string; avatar: string | null; memberIds: number[] },
+  ip: string
+) => {
+  if (input.name.length < 2) throw badRequest('نام گروه حداقل ۲ نویسه باشد');
+
+  // Only people the creator could find in search can be added directly.
+  const wanted = [...new Set(input.memberIds)].filter((id) => id !== creatorId).slice(0, MAX_GROUP_SIZE - 1);
+  const users = await prisma.user.findMany({
+    where: { id: { in: wanted }, isActive: true, OR: [{ allowSearch: true }, { role: 'ADMIN' }] },
+    select: { id: true },
+  });
+
+  const { id } = await prisma.conversation.create({
+    data: {
+      isGroup: true,
+      name: input.name,
+      avatar: input.avatar,
+      inviteLink: randomUUID(),
+      members: { create: [{ userId: creatorId, role: 'OWNER' }, ...users.map((u) => ({ userId: u.id }))] },
+    },
+  });
+  joinConversation([creatorId, ...users.map((u) => u.id)], id);
+  await addSystemMessage(id, creatorId, 'group_created');
+  await logAction('GROUP_CREATED', ip, creatorId, { group: input.name });
+  changed(id);
+  return getConversation(id, creatorId);
+};
+
+const findByInvite = async (inviteLink: string) => {
+  const group = await prisma.conversation.findUnique({
+    where: { inviteLink },
+    include: { members: { include: { user: { select: { id: true, displayName: true, username: true, avatar: true } } } } },
+  });
+  if (!group?.isGroup) throw notFound('این لینک دعوت معتبر نیست یا عوض شده است');
+  return group;
+};
+
+export const previewInvite = async (inviteLink: string, userId: number) => {
+  const group = await findByInvite(inviteLink);
+  const owner = group.members.find((m) => m.role === 'OWNER')?.user;
+  return {
+    name: group.name,
+    avatar: group.avatar,
+    memberCount: group.members.length,
+    onlineCount: group.members.filter((m) => isOnline(m.userId)).length,
+    ownerName: owner ? owner.displayName || owner.username : null,
+    people: group.members.slice(0, 4).map((m) => m.user),
+    conversationId: group.members.some((m) => m.userId === userId) ? group.id : null,
+  };
+};
+
+export const joinByInvite = async (inviteLink: string, userId: number, ip: string) => {
+  const group = await findByInvite(inviteLink);
+  if (!group.members.some((m) => m.userId === userId)) {
+    if (group.members.length >= MAX_GROUP_SIZE) throw badRequest('ظرفیت این گروه پر شده است');
+    const last = await prisma.message.aggregate({ where: { conversationId: group.id }, _max: { id: true } });
+    const added = await prisma.membership.createMany({
+      data: [{ conversationId: group.id, userId, lastReadId: last._max.id ?? 0 }],
+      skipDuplicates: true,
+    });
+    if (added.count > 0) {
+      joinConversation([userId], group.id);
+      await addSystemMessage(group.id, userId, 'joined');
+      await logAction('GROUP_JOINED', ip, userId, { group: group.name });
+      changed(group.id);
+    }
+  }
+  return getConversation(group.id, userId);
 };
 
 export const setMuted = async (id: number, userId: number, muted: boolean) => {
