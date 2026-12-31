@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { createServer } from 'http';
 import { config } from './config';
 import { prisma } from './db';
+import authRoutes from './routes/auth.routes';
 import { handle, HttpError } from './utils/http';
 import { consoleLog } from './utils/logger';
 
@@ -28,6 +29,7 @@ export const createApp = () => {
     })
   );
 
+  app.use('/auth', authRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'مسیر پیدا نشد' });
