@@ -49,3 +49,11 @@ export const authenticate = (req: Request, res: Response, next: NextFunction): v
     })
     .catch(next);
 };
+
+export const requireAdmin = (req: Request, res: Response, next: NextFunction): void => {
+  if ((req as AuthRequest).user?.role !== 'ADMIN') {
+    res.status(403).json({ error: 'این بخش فقط برای ادمین است' });
+    return;
+  }
+  next();
+};

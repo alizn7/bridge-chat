@@ -98,6 +98,18 @@ after(async () => {
 
 const login = async (username: string, password: string) => call('POST', '/auth/login', undefined, { username, password });
 
+test('an invite code never admits more people than its limit', async () => {
+  const root = (await login('root', 'rootpass')).body;
+  const { invite } = (await call('POST', '/admin/invites', root.token, { maxUses: 2 })).body;
+  const results = await Promise.all(
+    ['race1', 'race2', 'race3', 'race4', 'race5'].map((username) =>
+      call('POST', '/auth/register', undefined, { username, password: 'secret123', inviteCode: invite.code })
+    )
+  );
+  assert.equal(results.filter((r) => r.status === 201).length, 2);
+  assert.equal((await prisma.inviteCode.findUniqueOrThrow({ where: { id: invite.id } })).usedCount, 2);
+});
+
 test('usernames are unique regardless of letter case', async () => {
   await register('casey');
   const res = await call('POST', '/auth/register', undefined, { username: 'CASEY', password: 'secret123', inviteCode: 'TESTCODE' });

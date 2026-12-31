@@ -6,6 +6,7 @@ import { MulterError } from 'multer';
 import { Server as SocketIOServer } from 'socket.io';
 import { config } from './config';
 import { prisma } from './db';
+import adminRoutes from './routes/admin.routes';
 import authRoutes from './routes/auth.routes';
 import chatRoutes from './routes/chat.routes';
 import filesRoutes from './routes/files.routes';
@@ -36,6 +37,7 @@ export const createApp = () => {
 
   app.use('/uploads', (req, res, next) => (req.method === 'GET' ? filesRoutes(req, res, next) : next()));
   app.use('/auth', authRoutes);
+  app.use('/admin', adminRoutes);
   app.use('/', chatRoutes);
 
   app.use((_req, res) => {
