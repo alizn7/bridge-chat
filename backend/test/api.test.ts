@@ -308,3 +308,9 @@ test('changing a password keeps this device and signs out the others', async () 
   assert.equal((await call('GET', '/auth/me', u.token)).status, 401);
   assert.equal((await call('GET', '/auth/me', res.body.token)).status, 200);
 });
+
+test('metrics are exposed for Prometheus', async () => {
+  const body = await (await fetch(`${base}/metrics`)).text();
+  assert.match(body, /gozar_messages_total\{type="text"\} \d+/);
+  assert.match(body, /gozar_http_request_duration_seconds_bucket/);
+});

@@ -1,10 +1,11 @@
 import { Server, Socket } from 'socket.io';
 import { prisma } from '../db';
 import { SessionUser, resolveSession } from '../middleware/auth.middleware';
-import { addSocket, convRoom, isOnline, removeSocket, setIO, userRoom } from '../realtime';
+import { addSocket, convRoom, isOnline, onlineCount, removeSocket, setIO, userRoom } from '../realtime';
 import { markRead, sendMessage } from '../services/message.service';
 import { HttpError, idParam, optionalId } from '../utils/http';
 import { consoleLog } from '../utils/logger';
+import { onlineGauge } from '../utils/metrics';
 
 const BURST = 20;
 const PER_SECOND = 2;
@@ -86,6 +87,7 @@ export const setupSocketHandlers = (io: Server): void => {
     socket.on('disconnecting', () => {
       const rooms = conversationRooms(socket);
       if (!removeSocket(user.id, socket.id)) return;
+      onlineGauge.set(onlineCount());
       const lastSeenAt = new Date();
       if (rooms.length > 0) io.to(rooms).emit('presence', { userId: user.id, online: false, lastSeenAt });
       prisma.user
@@ -104,6 +106,7 @@ export const setupSocketHandlers = (io: Server): void => {
       await socket.join(memberships.map((m) => convRoom(m.conversationId)));
 
       const cameOnline = addSocket(user.id, socket.id);
+      onlineGauge.set(onlineCount());
       const contacts = new Set(memberships.flatMap((m) => m.conversation.members.map((x) => x.userId)));
       socket.emit('ready', { online: [...contacts].filter(isOnline) });
       if (cameOnline && memberships.length > 0) {

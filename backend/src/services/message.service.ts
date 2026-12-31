@@ -3,6 +3,7 @@ import { config } from '../config';
 import { prisma } from '../db';
 import { emitToConversation } from '../realtime';
 import { badRequest, forbidden, notFound } from '../utils/http';
+import { messagesCounter } from '../utils/metrics';
 import { removeFiles } from './upload.service';
 
 const PAGE = 40;
@@ -121,6 +122,7 @@ export const sendMessage = async (senderId: number, input: SendInput) => {
       return created;
     });
     const dto = toMessageDto(message);
+    messagesCounter.inc({ type: dto.type });
     emitToConversation(conversationId, 'message:new', dto);
     return { message: dto, duplicate: false };
   } catch (error) {

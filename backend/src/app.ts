@@ -13,6 +13,7 @@ import filesRoutes from './routes/files.routes';
 import { setupSocketHandlers } from './sockets/chat.socket';
 import { handle, HttpError } from './utils/http';
 import { consoleLog } from './utils/logger';
+import { measureHttp, registry } from './utils/metrics';
 
 export const createApp = () => {
   const app = express();
@@ -20,6 +21,7 @@ export const createApp = () => {
 
   app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');
+  app.use(measureHttp);
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cors({ origin: config.corsOrigin }));
   app.use(express.json({ limit: '100kb' }));
@@ -32,6 +34,12 @@ export const createApp = () => {
     handle(async (_req, res) => {
       await prisma.$queryRaw`SELECT 1`;
       res.json({ status: 'ready' });
+    })
+  );
+  app.get(
+    '/metrics',
+    handle(async (_req, res) => {
+      res.type(registry.contentType).send(await registry.metrics());
     })
   );
 
