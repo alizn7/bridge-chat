@@ -161,3 +161,17 @@ export const getMessages = async (
   const rows = await older(cursor.before, PAGE);
   return { messages: rows.slice(0, PAGE).reverse().map(toMessageDto), hasMore: rows.length > PAGE, hasNewer: false };
 };
+
+export const markRead = async (conversationId: number, userId: number, messageId: number) => {
+  const target = await prisma.message.findFirst({
+    where: { conversationId, id: { lte: messageId } },
+    orderBy: { id: 'desc' },
+    select: { id: true },
+  });
+  if (!target) return;
+  const moved = await prisma.membership.updateMany({
+    where: { conversationId, userId, lastReadId: { lt: target.id } },
+    data: { lastReadId: target.id },
+  });
+  if (moved.count > 0) emitToConversation(conversationId, 'read', { conversationId, userId, lastReadId: target.id });
+};

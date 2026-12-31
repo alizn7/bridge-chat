@@ -2,7 +2,7 @@ import { Server, Socket } from 'socket.io';
 import { prisma } from '../db';
 import { SessionUser, resolveSession } from '../middleware/auth.middleware';
 import { addSocket, convRoom, isOnline, removeSocket, setIO, userRoom } from '../realtime';
-import { sendMessage } from '../services/message.service';
+import { markRead, sendMessage } from '../services/message.service';
 import { HttpError, idParam, optionalId } from '../utils/http';
 import { consoleLog } from '../utils/logger';
 
@@ -61,6 +61,14 @@ export const setupSocketHandlers = (io: Server): void => {
         if (error instanceof HttpError) return reply({ error: error.message });
         consoleLog('ERROR', 'message:send failed', error);
         reply({ error: 'پیام ذخیره نشد', retry: true });
+      }
+    });
+
+    socket.on('message:read', async (data: Record<string, unknown>) => {
+      try {
+        await markRead(idParam(data?.conversationId), user.id, idParam(data?.messageId));
+      } catch (error) {
+        if (!(error instanceof HttpError)) consoleLog('ERROR', 'message:read failed', error);
       }
     });
 
