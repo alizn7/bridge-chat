@@ -22,9 +22,9 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
-      const res = await api.register(form) as { token: string; user: { userId: number; username: string; role: string } };
+      const res = await api.register(form) as { token: string; user: { id: number; username: string; role: string } };
       localStorage.setItem('bridge_token', res.token);
-      localStorage.setItem('bridge_user', JSON.stringify(res.user));
+      localStorage.setItem('bridge_user', JSON.stringify({ ...res.user, userId: res.user.id }));
       reconnectSocket();
       toast.success('ثبت‌نام موفق! خوش آمدید');
       router.push('/chat');
