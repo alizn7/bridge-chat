@@ -5,10 +5,12 @@ import '@fontsource/lalezar/latin-400.css';
 import './globals.css';
 import { Toaster } from 'sonner';
 import { themeScript } from '@/lib/theme';
+import ServiceWorker from '@/components/ServiceWorker';
 
 export const metadata: Metadata = {
   title: 'گذر، پیام‌رسان خصوصی روی سرور خودتان',
   description: 'پیام‌رسان دعوت‌نامه‌ای برای تیم‌ها و جمع‌های کوچک که کامل روی سرور خودتان اجرا می‌شود.',
+  manifest: '/manifest.json',
   icons: { icon: '/icon.svg', apple: '/icons/icon-192.png' },
   appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'گذر' },
 };
@@ -39,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             },
           }}
         />
+        <ServiceWorker />
       </body>
     </html>
   );
