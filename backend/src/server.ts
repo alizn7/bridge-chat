@@ -34,6 +34,9 @@ const io = new SocketIOServer(httpServer, {
   path: '/socket.io/',
 });
 
+// One proxy (nginx) stands in front of the app.
+app.set('trust proxy', 1);
+
 // Middleware
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
