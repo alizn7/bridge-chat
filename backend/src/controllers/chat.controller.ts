@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth.middleware';
 import * as conversations from '../services/conversation.service';
+import * as invites from '../services/invite.service';
 import * as messages from '../services/message.service';
 import { AttachmentKind, saveUpload } from '../services/upload.service';
 import { searchUsers, updateProfile } from '../services/user.service';
@@ -110,4 +111,12 @@ export const uploadFile = async (req: AuthRequest, res: Response) => {
   const kind: AttachmentKind = ['image', 'voice'].includes(req.body.kind) ? req.body.kind : 'file';
   const { id } = await saveUpload(req.file, req.user.id, kind, req.body);
   res.status(201).json({ id });
+};
+
+export const myInvite = async (req: AuthRequest, res: Response) => {
+  res.json({ invite: await invites.getMyInvite(req.user.id) });
+};
+
+export const createMyInvite = async (req: AuthRequest, res: Response) => {
+  res.status(201).json({ invite: await invites.createMyInvite(req.user.id, ip(req)) });
 };

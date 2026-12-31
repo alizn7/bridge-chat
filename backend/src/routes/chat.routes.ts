@@ -33,4 +33,7 @@ router.put('/messages/:id/reactions', handle(c.reactToMessage));
 
 router.post('/uploads', uploadLimiter, receiveFile, handle(c.uploadFile));
 
+router.get('/invites/mine', handle(c.myInvite));
+router.post('/invites/mine', handle(c.createMyInvite));
+
 export default router;
