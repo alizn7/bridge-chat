@@ -7,6 +7,13 @@ const router = Router();
 
 router.use(authenticate, requireAdmin);
 
+router.get('/users', handle(c.users));
+router.get('/users/:id', handle(c.user));
+router.patch('/users/:id/toggle-active', handle(c.toggleActive));
+router.patch('/users/:id/role', handle(c.changeRole));
+router.patch('/users/:id/reset-password', handle(c.resetPassword));
+router.delete('/users/:id', handle(c.deleteUser));
+
 router.get('/invites', handle(c.listInvites));
 router.post('/invites', handle(c.createInvite));
 router.patch('/invites/:id/toggle', handle(c.toggleInvite));
