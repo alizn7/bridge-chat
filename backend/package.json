@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
     "db:seed": "tsx src/utils/seed.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "db:migrate": "tsx src/utils/migrate.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
