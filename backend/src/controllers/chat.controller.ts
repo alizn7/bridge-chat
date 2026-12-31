@@ -3,7 +3,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import * as conversations from '../services/conversation.service';
 import * as messages from '../services/message.service';
 import { AttachmentKind, saveUpload } from '../services/upload.service';
-import { badRequest, idParam, optionalId } from '../utils/http';
+import { badRequest, idParam, optionalId, text } from '../utils/http';
 
 const ip = (req: AuthRequest) => req.ip || 'unknown';
 
@@ -36,6 +36,10 @@ export const patchMessage = async (req: AuthRequest, res: Response) => {
 
 export const deleteMessage = async (req: AuthRequest, res: Response) => {
   res.json({ message: await messages.deleteMessage(idParam(req.params.id), req.user.id) });
+};
+
+export const reactToMessage = async (req: AuthRequest, res: Response) => {
+  res.json({ message: await messages.toggleReaction(idParam(req.params.id), req.user.id, text(req.body.emoji, 16)) });
 };
 
 export const uploadFile = async (req: AuthRequest, res: Response) => {

@@ -6,6 +6,7 @@ import { badRequest, forbidden, notFound } from '../utils/http';
 import { removeFiles } from './upload.service';
 
 const PAGE = 40;
+export const REACTIONS = ['👍', '❤️', '😂', '😍', '👏', '🔥', '😮', '😢'];
 
 const include = {
   sender: { select: { id: true, username: true, displayName: true, avatar: true } },
@@ -207,6 +208,14 @@ export const deleteMessage = async (messageId: number, userId: number) => {
   });
   await removeFiles(files.map((f) => f.id));
   if (wasPinned) emitToConversation(message.conversationId, 'conversation:changed', { id: message.conversationId });
+  return broadcast(messageId);
+};
+
+export const toggleReaction = async (messageId: number, userId: number, emoji: string) => {
+  if (!REACTIONS.includes(emoji)) throw badRequest('این واکنش پشتیبانی نمی‌شود');
+  await loadForMember(messageId, userId);
+  const removed = await prisma.reaction.deleteMany({ where: { messageId, userId, emoji } });
+  if (removed.count === 0) await prisma.reaction.create({ data: { messageId, userId, emoji } });
   return broadcast(messageId);
 };
 

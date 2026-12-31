@@ -17,6 +17,7 @@ router.get('/conversations/:id/media', handle(c.listMedia));
 
 router.patch('/messages/:id', handle(c.patchMessage));
 router.delete('/messages/:id', handle(c.deleteMessage));
+router.put('/messages/:id/reactions', handle(c.reactToMessage));
 
 router.post('/uploads', uploadLimiter, receiveFile, handle(c.uploadFile));
 
