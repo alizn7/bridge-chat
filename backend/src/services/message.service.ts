@@ -2,7 +2,8 @@ import { Prisma } from '@prisma/client';
 import { config } from '../config';
 import { prisma } from '../db';
 import { emitToConversation } from '../realtime';
-import { badRequest, forbidden } from '../utils/http';
+import { badRequest, forbidden, notFound } from '../utils/http';
+import { removeFiles } from './upload.service';
 
 const PAGE = 40;
 
@@ -160,6 +161,53 @@ export const getMessages = async (
   }
   const rows = await older(cursor.before, PAGE);
   return { messages: rows.slice(0, PAGE).reverse().map(toMessageDto), hasMore: rows.length > PAGE, hasNewer: false };
+};
+
+const loadForMember = async (messageId: number, userId: number) => {
+  const message = await prisma.message.findUnique({ where: { id: messageId } });
+  if (!message) throw notFound('پیام پیدا نشد');
+  const membership = await assertMember(message.conversationId, userId);
+  if (message.type === 'system' || message.deletedAt) throw badRequest('این پیام قابل تغییر نیست');
+  return { message, membership };
+};
+
+const broadcast = async (messageId: number) => {
+  const dto = toMessageDto(await prisma.message.findUniqueOrThrow({ where: { id: messageId }, include }));
+  emitToConversation(dto.conversationId, 'message:update', dto);
+  return dto;
+};
+
+export const editMessage = async (messageId: number, userId: number, content: string) => {
+  const { message } = await loadForMember(messageId, userId);
+  if (message.senderId !== userId) throw forbidden('فقط پیام خودتان را می‌توانید ویرایش کنید');
+  if (message.type === 'voice') throw badRequest('پیام صوتی ویرایش نمی‌شود');
+  if (Date.now() - message.createdAt.getTime() > config.editWindowMs) throw badRequest('مهلت ویرایش (۴۸ ساعت) گذشته است');
+  if (!content && message.type === 'text') throw badRequest('پیام خالی است');
+  if (content.length > config.maxMessageLength) throw badRequest('پیام خیلی بلند است');
+  if (content === message.content) return broadcast(messageId);
+  await prisma.message.update({ where: { id: messageId }, data: { content, editedAt: new Date() } });
+  return broadcast(messageId);
+};
+
+export const deleteMessage = async (messageId: number, userId: number) => {
+  const { message, membership } = await loadForMember(messageId, userId);
+  const canModerate = membership.conversation.isGroup && membership.role === 'OWNER';
+  if (message.senderId !== userId && !canModerate) throw forbidden('اجازه‌ی حذف این پیام را ندارید');
+
+  const files = await prisma.attachment.findMany({ where: { messageId }, select: { id: true } });
+  const wasPinned = await prisma.$transaction(async (tx) => {
+    await tx.message.update({ where: { id: messageId }, data: { content: '', deletedAt: new Date() } });
+    await tx.reaction.deleteMany({ where: { messageId } });
+    await tx.attachment.deleteMany({ where: { messageId } });
+    const unpinned = await tx.conversation.updateMany({
+      where: { pinnedMessageId: messageId },
+      data: { pinnedMessageId: null },
+    });
+    return unpinned.count > 0;
+  });
+  await removeFiles(files.map((f) => f.id));
+  if (wasPinned) emitToConversation(message.conversationId, 'conversation:changed', { id: message.conversationId });
+  return broadcast(messageId);
 };
 
 export const markRead = async (conversationId: number, userId: number, messageId: number) => {

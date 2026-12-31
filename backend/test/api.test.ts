@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -133,6 +133,38 @@ test('resending with the same clientId stores one message', async () => {
   const replies = await Promise.all([sa.send(input), sa.send(input), sa.send(input)]);
   assert.equal(new Set(replies.map((r) => r.message.id)).size, 1);
   assert.equal(await prisma.message.count({ where: { conversationId: conversation.id } }), 1);
+});
+
+test('uploads are typed by content and tied to their sender', async () => {
+  const [a, b] = [await register('upa'), await register('upb')];
+  const sa = await open(a.token);
+  const sb = await open(b.token);
+  const { conversation } = (await call('POST', `/conversations/direct/${b.id}`, a.token)).body;
+  const upload = async (token: string, kind: string, bytes: BlobPart, name: string) => {
+    const form = new FormData();
+    form.set('kind', kind);
+    form.set('file', new Blob([bytes]), name);
+    return call('POST', '/uploads', token, form);
+  };
+  assert.equal((await upload(a.token, 'image', '<svg onload=alert(1)>', 'x.png')).status, 400);
+
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const image = (await upload(a.token, 'image', png, 'عکس.png')).body;
+  assert.ok((await sb.send({ conversationId: conversation.id, clientId: 's', content: '', attachmentId: image.id })).error);
+  const sent = (await sa.send({ conversationId: conversation.id, clientId: 'i', content: 'ببین', attachmentId: image.id })).message;
+  assert.equal(sent.type, 'image');
+  assert.equal(sent.attachment.name, 'عکس.png');
+
+  const page = (await upload(a.token, 'file', '<script>alert(1)</script>', 'page.html')).body;
+  const res = await fetch(`${base}/uploads/${page.id}`);
+  assert.equal(res.headers.get('content-type'), 'application/octet-stream');
+  assert.match(res.headers.get('content-disposition') ?? '', /^attachment/);
+
+  const file = path.join(process.env.UPLOAD_DIR!, image.id);
+  assert.ok(existsSync(file));
+  await call('DELETE', `/messages/${sent.id}`, a.token);
+  assert.ok(!existsSync(file));
+  assert.equal((await fetch(`${base}/uploads/${image.id}`)).status, 404);
 });
 
 test('presence stays online until the last tab closes', async () => {

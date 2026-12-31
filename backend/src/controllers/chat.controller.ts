@@ -29,6 +29,15 @@ export const listMedia = async (req: AuthRequest, res: Response) => {
   res.json({ media: await messages.getMedia(idParam(req.params.id), req.user.id) });
 };
 
+export const patchMessage = async (req: AuthRequest, res: Response) => {
+  const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
+  res.json({ message: await messages.editMessage(idParam(req.params.id), req.user.id, content) });
+};
+
+export const deleteMessage = async (req: AuthRequest, res: Response) => {
+  res.json({ message: await messages.deleteMessage(idParam(req.params.id), req.user.id) });
+};
+
 export const uploadFile = async (req: AuthRequest, res: Response) => {
   if (!req.file) throw badRequest('فایلی فرستاده نشده است');
   const kind: AttachmentKind = ['image', 'voice'].includes(req.body.kind) ? req.body.kind : 'file';

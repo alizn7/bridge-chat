@@ -15,6 +15,9 @@ router.get('/conversations/:id', handle(c.getConversation));
 router.get('/conversations/:id/messages', handle(c.listMessages));
 router.get('/conversations/:id/media', handle(c.listMedia));
 
+router.patch('/messages/:id', handle(c.patchMessage));
+router.delete('/messages/:id', handle(c.deleteMessage));
+
 router.post('/uploads', uploadLimiter, receiveFile, handle(c.uploadFile));
 
 export default router;
