@@ -9,6 +9,9 @@ const router = Router();
 
 router.use(authenticate);
 
+router.get('/users/search', searchLimiter, handle(c.findUsers));
+router.patch('/users/me', handle(c.patchMe));
+
 router.get('/conversations', handle(c.listConversations));
 router.post('/conversations/direct/:userId', handle(c.startDirect));
 router.post('/conversations/group', handle(c.createGroup));

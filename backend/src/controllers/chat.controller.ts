@@ -3,6 +3,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import * as conversations from '../services/conversation.service';
 import * as messages from '../services/message.service';
 import { AttachmentKind, saveUpload } from '../services/upload.service';
+import { searchUsers, updateProfile } from '../services/user.service';
 import { badRequest, idParam, optionalId, text } from '../utils/http';
 
 const ip = (req: AuthRequest) => req.ip || 'unknown';
@@ -11,6 +12,19 @@ const avatar = (value: unknown, prefix: 'p' | 'g'): string | null => {
   if (value === null || value === '') return null;
   if (typeof value !== 'string' || !new RegExp(`^${prefix}\\d{1,2}$`).test(value)) throw badRequest('تصویر نامعتبر است');
   return value;
+};
+
+export const findUsers = async (req: AuthRequest, res: Response) => {
+  res.json({ users: await searchUsers(text(req.query.query, 40), req.user.id) });
+};
+
+export const patchMe = async (req: AuthRequest, res: Response) => {
+  const { body } = req;
+  const data: Parameters<typeof updateProfile>[1] = {};
+  if (body.displayName !== undefined) data.displayName = text(body.displayName, 40) || null;
+  if (body.avatar !== undefined) data.avatar = avatar(body.avatar, 'p');
+  if (typeof body.allowSearch === 'boolean') data.allowSearch = body.allowSearch;
+  res.json({ user: await updateProfile(req.user.id, data) });
 };
 
 export const listConversations = async (req: AuthRequest, res: Response) => {
