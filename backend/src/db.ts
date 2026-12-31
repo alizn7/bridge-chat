@@ -3,5 +3,5 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { config } from './config';
 
 export const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: config.databaseUrl }),
+  adapter: new PrismaPg({ connectionString: config.databaseUrl, max: config.dbPoolSize }),
 });
