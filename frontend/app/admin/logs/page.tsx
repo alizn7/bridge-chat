@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Filter, ChevronLeft, ChevronRight } from 'lucide-react';
 import { adminApi, LogItem } from '@/lib/admin-api';
 import { formatDistanceToNow } from 'date-fns';
-import { fa } from 'date-fns/locale';
+import { faIR as fa } from 'date-fns/locale';
 
 const ALL_ACTIONS = [
   'LOGIN','LOGIN_FAILED','REGISTER','MSG_SENT',
@@ -41,7 +41,7 @@ export default function AdminLogsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await adminApi.getLogs({ page, action: actionFilter || undefined });
+      const res = await adminApi.getLogs(page, undefined, actionFilter || undefined);
       setLogs(res.logs);
       setTotal(res.total);
       setTotalPages(res.totalPages);

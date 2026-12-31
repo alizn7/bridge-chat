@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { ArrowRight, MessageSquare, MessagesSquare, Calendar, Shield, Activity } from 'lucide-react';
 import { adminApi, UserDetail } from '@/lib/admin-api';
 import { formatDistanceToNow } from 'date-fns';
-import { fa } from 'date-fns/locale';
+import { faIR as fa } from 'date-fns/locale';
 
 const LOG_COLORS: Record<string, string> = {
   LOGIN: 'bg-green-500/10 text-green-400 border-green-500/20',

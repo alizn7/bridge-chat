@@ -8,7 +8,7 @@ import {
   MoreVertical, Key, Trash2
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { fa } from 'date-fns/locale';
+import { faIR as fa } from 'date-fns/locale';
 
 interface AdminUser {
   id: number;

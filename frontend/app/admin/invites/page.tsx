@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { adminApi } from '@/lib/admin-api';
 import { Plus, Copy, Trash2, ToggleLeft, ToggleRight, RefreshCw, Check } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { fa } from 'date-fns/locale';
+import { faIR as fa } from 'date-fns/locale';
 
 interface InviteCode {
   id: number;

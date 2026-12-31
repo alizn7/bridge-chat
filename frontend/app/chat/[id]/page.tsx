@@ -26,6 +26,7 @@ export default function ConversationPage() {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [loading, setLoading] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { messages, typingUsers, onlineUsers, isConnected, sendMessage, startTyping, stopTyping, addMessages } = useSocket(convId);
 
@@ -60,7 +61,15 @@ export default function ConversationPage() {
   };
 
   const handleSend = (content: string) => {
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    stopTyping(convId);
     sendMessage(content, convId);
+  };
+
+  const handleTyping = () => {
+    startTyping(convId);
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    typingTimer.current = setTimeout(() => stopTyping(convId), 2500);
   };
 
   // navigator.clipboard is only defined in secure contexts (HTTPS / localhost).
@@ -229,9 +238,8 @@ export default function ConversationPage() {
 
         {/* Input */}
         <ChatInput
-          onSend={handleSend}
-          onTypingStart={() => startTyping(convId)}
-          onTypingStop={() => stopTyping(convId)}
+          onSendMessage={handleSend}
+          onTyping={handleTyping}
           disabled={!isConnected}
         />
       </div>

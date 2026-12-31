@@ -7,7 +7,7 @@ import {
   Ticket, TrendingUp, Group, MessagesSquare,
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { fa } from 'date-fns/locale';
+import { faIR as fa } from 'date-fns/locale';
 
 const LOG_ACTION_LABELS: Record<string, { label: string; color: string }> = {
   LOGIN:         { label: 'ورود',           color: 'text-green-400' },

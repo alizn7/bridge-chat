@@ -40,6 +40,29 @@ export interface AdminStats {
   }>;
 }
 
+export interface LogItem {
+  id: number;
+  action: string;
+  ip: string;
+  meta: string | null;
+  createdAt: string;
+  user?: { username: string } | null;
+}
+
+export interface UserDetail {
+  user: {
+    id: number;
+    username: string;
+    displayName: string | null;
+    role: string;
+    isActive: boolean;
+    allowSearch: boolean;
+    createdAt: string;
+    _count: { sentMessages: number; conversations: number };
+  };
+  recentLogs: LogItem[];
+}
+
 export const adminApi = {
   // ── آمار ──
   getStats: async (): Promise<AdminStats> => {
