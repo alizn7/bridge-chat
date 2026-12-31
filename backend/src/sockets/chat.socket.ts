@@ -1,7 +1,10 @@
 import { Server, Socket } from 'socket.io';
+import { PrismaClient } from '@prisma/client';
 import { verifyToken } from '../utils/jwt';
 import { saveMessage } from '../services/message.service';
 import { consoleLog } from '../utils/logger';
+
+const prisma = new PrismaClient();
 
 interface AuthSocket extends Socket {
   userId?: number;
@@ -41,8 +44,11 @@ export const setupSocketHandlers = (io: Server): void => {
     io.emit('user:online', { userId });
 
     // ورود به room‌های مکالمات
-    socket.on('conversation:join', (conversationId: number) => {
-      socket.join(`conversation:${conversationId}`);
+    socket.on('conversation:join', async (conversationId: number) => {
+      const isMember = await prisma.conversation
+        .count({ where: { id: Number(conversationId) || 0, participants: { some: { id: userId } } } })
+        .catch(() => 0);
+      if (isMember) socket.join(`conversation:${conversationId}`);
     });
 
     socket.on('conversation:leave', (conversationId: number) => {
@@ -79,6 +85,7 @@ export const setupSocketHandlers = (io: Server): void => {
 
     // تایپینگ
     socket.on('typing:start', (conversationId: number) => {
+      if (!socket.rooms.has(`conversation:${conversationId}`)) return;
       socket.to(`conversation:${conversationId}`).emit('typing:start', {
         userId,
         username,
@@ -87,6 +94,7 @@ export const setupSocketHandlers = (io: Server): void => {
     });
 
     socket.on('typing:stop', (conversationId: number) => {
+      if (!socket.rooms.has(`conversation:${conversationId}`)) return;
       socket.to(`conversation:${conversationId}`).emit('typing:stop', {
         userId,
         conversationId,
