@@ -18,9 +18,6 @@ build/
 *.log
 npm-debug.log*
 
-# Docker
-devops/ssl/
-
 # Database
 *.db
 *.sqlite
