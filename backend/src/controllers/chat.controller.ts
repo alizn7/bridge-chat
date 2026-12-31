@@ -38,6 +38,11 @@ export const listMedia = async (req: AuthRequest, res: Response) => {
   res.json({ media: await messages.getMedia(idParam(req.params.id), req.user.id) });
 };
 
+export const searchMessages = async (req: AuthRequest, res: Response) => {
+  const conversationId = optionalId(req.query.conversationId);
+  res.json({ messages: await messages.searchMessages(req.user.id, text(req.query.q, 80), conversationId) });
+};
+
 export const patchMessage = async (req: AuthRequest, res: Response) => {
   const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
   res.json({ message: await messages.editMessage(idParam(req.params.id), req.user.id, content) });

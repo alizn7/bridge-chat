@@ -15,6 +15,14 @@ export const authLimiter = rateLimit({
   message: { error: 'تلاش‌ها زیاد شد. ۱۵ دقیقه‌ی دیگر دوباره امتحان کنید' },
 });
 
+export const searchLimiter = rateLimit({
+  ...base,
+  windowMs: 60 * 1000,
+  max: 40,
+  keyGenerator: perUser,
+  message: { error: 'جست‌وجو زیاد شد. کمی صبر کنید' },
+});
+
 export const uploadLimiter = rateLimit({
   ...base,
   windowMs: 60 * 1000,

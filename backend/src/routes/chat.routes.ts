@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as c from '../controllers/chat.controller';
 import { authenticate } from '../middleware/auth.middleware';
-import { uploadLimiter } from '../middleware/limits';
+import { searchLimiter, uploadLimiter } from '../middleware/limits';
 import { receiveFile } from '../middleware/upload.middleware';
 import { handle } from '../utils/http';
 
@@ -17,6 +17,7 @@ router.put('/conversations/:id/pin', handle(c.pinMessage));
 router.get('/conversations/:id/messages', handle(c.listMessages));
 router.get('/conversations/:id/media', handle(c.listMedia));
 
+router.get('/messages/search', searchLimiter, handle(c.searchMessages));
 router.patch('/messages/:id', handle(c.patchMessage));
 router.delete('/messages/:id', handle(c.deleteMessage));
 router.put('/messages/:id/reactions', handle(c.reactToMessage));

@@ -233,6 +233,26 @@ export const markRead = async (conversationId: number, userId: number, messageId
   if (moved.count > 0) emitToConversation(conversationId, 'read', { conversationId, userId, lastReadId: target.id });
 };
 
+export const searchMessages = async (userId: number, query: string, conversationId?: number) => {
+  if (query.length < 2) throw badRequest('حداقل ۲ نویسه بنویسید');
+  const rows = await prisma.message.findMany({
+    where: {
+      deletedAt: null,
+      type: { not: 'system' },
+      conversationId,
+      conversation: { members: { some: { userId } } },
+      OR: [
+        { content: { contains: query, mode: 'insensitive' } },
+        { attachment: { kind: 'file', name: { contains: query, mode: 'insensitive' } } },
+      ],
+    },
+    include,
+    orderBy: { id: 'desc' },
+    take: 30,
+  });
+  return rows.map(toMessageDto);
+};
+
 export const getMedia = async (conversationId: number, userId: number) => {
   await assertMember(conversationId, userId);
   return prisma.attachment.findMany({

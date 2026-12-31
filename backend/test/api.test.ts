@@ -135,6 +135,43 @@ test('resending with the same clientId stores one message', async () => {
   assert.equal(await prisma.message.count({ where: { conversationId: conversation.id } }), 1);
 });
 
+test('unread counts, read receipts, replies, reactions, edits and deletes', async () => {
+  const [a, b] = [await register('carl'), await register('dana')];
+  const [sa, sb] = [await open(a.token), await open(b.token)];
+  const { conversation } = (await call('POST', `/conversations/direct/${b.id}`, a.token)).body;
+  const cid = conversation.id;
+  const first = (await sa.send({ conversationId: cid, clientId: '1', content: 'one' })).message;
+  await sa.send({ conversationId: cid, clientId: '2', content: 'two' });
+
+  const unread = async (token: string) => (await call('GET', `/conversations/${cid}`, token)).body.conversation.unread;
+  assert.equal(await unread(b.token), 2);
+  assert.equal(await unread(a.token), 0);
+
+  sb.socket.emit('message:read', { conversationId: cid, messageId: first.id });
+  await sa.wait('read', (d) => d.userId === b.id && d.lastReadId === first.id);
+  assert.equal(await unread(b.token), 1);
+
+  const reply = (await sb.send({ conversationId: cid, clientId: 'r', content: 'answer', replyToId: first.id })).message;
+  assert.equal(reply.replyTo.content, 'one');
+
+  const react = (emoji: string) => call('PUT', `/messages/${first.id}/reactions`, b.token, { emoji });
+  assert.deepEqual((await react('🔥')).body.message.reactions, [{ emoji: '🔥', userIds: [b.id] }]);
+  assert.deepEqual((await react('🔥')).body.message.reactions, []);
+  assert.equal((await react('<b>')).status, 400);
+
+  assert.equal((await call('PATCH', `/messages/${first.id}`, b.token, { content: 'hacked' })).status, 403);
+  const edited = await call('PATCH', `/messages/${first.id}`, a.token, { content: 'one!' });
+  assert.ok(edited.body.message.editedAt);
+  await sb.wait('message:update', (m) => m.content === 'one!');
+
+  assert.equal((await call('PUT', `/conversations/${cid}/pin`, b.token, { messageId: first.id })).body.conversation.pinned.id, first.id);
+  assert.equal((await call('GET', `/messages/search?q=answ`, a.token)).body.messages.length, 1);
+  assert.equal((await call('DELETE', `/messages/${first.id}`, b.token)).status, 403);
+  const removed = await call('DELETE', `/messages/${first.id}`, a.token);
+  assert.equal(removed.body.message.content, '');
+  assert.equal((await call('GET', `/conversations/${cid}`, a.token)).body.conversation.pinned, null);
+});
+
 test('uploads are typed by content and tied to their sender', async () => {
   const [a, b] = [await register('upa'), await register('upb')];
   const sa = await open(a.token);
