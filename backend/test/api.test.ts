@@ -245,6 +245,24 @@ test('uploads are typed by content and tied to their sender', async () => {
   assert.equal((await fetch(`${base}/uploads/${image.id}`)).status, 404);
 });
 
+test('blocking and password reset end the session at once', async () => {
+  const root = (await login('root', 'rootpass')).body;
+  const u = await register('target');
+  const su = await open(u.token);
+  assert.equal((await call('GET', '/admin/stats', u.token)).status, 403);
+
+  await call('PATCH', `/admin/users/${u.id}/toggle-active`, root.token);
+  await su.wait('session:revoked');
+  assert.equal((await call('GET', '/auth/me', u.token)).status, 401);
+  assert.equal((await login('target', 'secret123')).status, 403);
+  await call('PATCH', `/admin/users/${u.id}/toggle-active`, root.token);
+  assert.equal((await call('GET', '/auth/me', u.token)).status, 200);
+
+  await call('PATCH', `/admin/users/${u.id}/reset-password`, root.token, { password: 'brandnew1' });
+  assert.equal((await call('GET', '/auth/me', u.token)).status, 401);
+  assert.equal((await login('target', 'brandnew1')).status, 200);
+});
+
 test('presence stays online until the last tab closes', async () => {
   const [a, b] = [await register('tabs'), await register('watcher')];
   await call('POST', `/conversations/direct/${b.id}`, a.token);
@@ -256,4 +274,37 @@ test('presence stays online until the last tab closes', async () => {
   assert.ok(!sb.events.some((e) => e.event === 'presence' && e.data.online === false));
   t2.socket.disconnect();
   await sb.wait('presence', (d) => d.userId === a.id && !d.online);
+});
+
+test('admin dashboard, logs and user deletion', async () => {
+  const root = (await login('root', 'rootpass')).body;
+  const stats = (await call('GET', '/admin/stats', root.token)).body;
+  assert.equal(stats.messages.days.length, 14);
+  assert.ok(stats.messages.twoWeeks > 0);
+  assert.equal(stats.messages.days.at(-1).count, stats.messages.twoWeeks);
+  const services = (await call('GET', '/admin/services', root.token)).body.services as Json[];
+  assert.equal(services.find((s) => s.name === 'postgres')?.state, 'up');
+  assert.equal(services.find((s) => s.name === 'nginx')?.state, 'unknown');
+
+  const [gone, peer] = [await register('gone'), await register('peer')];
+  const sg = await open(gone.token);
+  const { conversation } = (await call('POST', `/conversations/direct/${peer.id}`, gone.token)).body;
+  await sg.send({ conversationId: conversation.id, clientId: 'z', content: 'bye' });
+  assert.equal((await call('DELETE', `/admin/users/${gone.id}`, root.token)).status, 200);
+  assert.equal((await call('GET', '/conversations', peer.token)).body.conversations.length, 0);
+  const logs = (await call('GET', '/admin/logs?group=account', root.token)).body.logs as Json[];
+  assert.equal(logs[0].targetName, 'gone');
+});
+
+test('changing a password keeps this device and signs out the others', async () => {
+  const u = await register('pass');
+  assert.equal((await call('POST', '/auth/password', u.token, { current: 'wrong', next: 'another1' })).status, 400);
+  const [here, elsewhere] = [await open(u.token), await open(u.token)];
+  const change = { current: 'secret123', next: 'another1', socketId: here.socket.id };
+  const res = await call('POST', '/auth/password', u.token, change);
+  await elsewhere.wait('session:revoked');
+  assert.ok(here.socket.connected);
+  assert.ok(!here.events.some((e) => e.event === 'session:revoked'));
+  assert.equal((await call('GET', '/auth/me', u.token)).status, 401);
+  assert.equal((await call('GET', '/auth/me', res.body.token)).status, 200);
 });

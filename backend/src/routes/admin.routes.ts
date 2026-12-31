@@ -7,6 +7,8 @@ const router = Router();
 
 router.use(authenticate, requireAdmin);
 
+router.get('/stats', handle(c.stats));
+router.get('/services', handle(c.services));
 router.get('/logs', handle(c.logs));
 
 router.get('/users', handle(c.users));

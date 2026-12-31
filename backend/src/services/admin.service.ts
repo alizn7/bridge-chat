@@ -2,7 +2,7 @@ import bcrypt from 'bcrypt';
 import { Prisma } from '@prisma/client';
 import { config } from '../config';
 import { prisma } from '../db';
-import { disconnectUser, isOnline } from '../realtime';
+import { disconnectUser, isOnline, onlineCount } from '../realtime';
 import { badRequest, notFound } from '../utils/http';
 import { logAction } from '../utils/logger';
 import { removeFiles } from './upload.service';
@@ -38,6 +38,79 @@ const withTargets = async <T extends { meta: string | null }>(logs: T[]) => {
     const id = (l.meta.targetUserId ?? l.meta.targetId) as number | undefined;
     return { ...l, targetName: (id && names.get(id)) || (l.meta.targetUsername as string) || null };
   });
+};
+
+export const getStats = async () => {
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const usable = Prisma.sql`"isActive" AND "usedCount" < "maxUses"`;
+
+  const [totalUsers, activeUsers, groups, directs, weekMessages, invites, days, logs] = await Promise.all([
+    prisma.user.count(),
+    prisma.user.count({ where: { isActive: true } }),
+    prisma.conversation.count({ where: { isGroup: true } }),
+    prisma.conversation.count({ where: { isGroup: false } }),
+    prisma.message.count({ where: { createdAt: { gte: weekAgo }, type: { not: 'system' } } }),
+    prisma.$queryRaw<Array<{ active: number; seats: number }>>`
+      SELECT COUNT(*)::int AS active, COALESCE(SUM("maxUses" - "usedCount"), 0)::int AS seats
+      FROM "InviteCode" WHERE ${usable}`,
+    prisma.$queryRaw<Array<{ day: string; count: number }>>`
+      WITH days AS (
+        SELECT generate_series(
+          (now() AT TIME ZONE ${config.timezone})::date - 13, (now() AT TIME ZONE ${config.timezone})::date, '1 day'
+        )::date AS day
+      ), counts AS (
+        SELECT ("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${config.timezone})::date AS day, COUNT(*)::int AS count
+        FROM "Message" WHERE "type" <> 'system' AND "createdAt" > now() AT TIME ZONE 'UTC' - interval '15 days'
+        GROUP BY 1
+      )
+      SELECT to_char(d.day, 'YYYY-MM-DD') AS day, COALESCE(c.count, 0) AS count
+      FROM days d LEFT JOIN counts c ON c.day = d.day ORDER BY d.day`,
+    prisma.log.findMany({
+      where: { action: { notIn: HIDDEN } },
+      orderBy: { id: 'desc' },
+      take: 6,
+      include: { user: logUser },
+    }),
+  ]);
+
+  return {
+    users: { total: totalUsers, active: activeUsers, online: onlineCount() },
+    messages: { days, twoWeeks: days.reduce((sum, d) => sum + d.count, 0), week: weekMessages },
+    conversations: { groups, directs },
+    invites: { active: invites[0].active, seats: invites[0].seats },
+    logs: await withTargets(logs),
+  };
+};
+
+type ServiceState = 'up' | 'down' | 'unknown';
+
+const probe = async (url: string): Promise<{ state: ServiceState; ms: number | null }> => {
+  if (!url) return { state: 'unknown', ms: null };
+  const started = performance.now();
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(3000), redirect: 'manual' });
+    return { state: res.status < 500 ? 'up' : 'down', ms: Math.round(performance.now() - started) };
+  } catch {
+    return { state: 'down', ms: null };
+  }
+};
+
+export const getServices = async () => {
+  const started = performance.now();
+  const [nginx, frontend, postgres] = await Promise.all([
+    probe(config.healthTargets.nginx),
+    probe(config.healthTargets.frontend),
+    prisma.$queryRaw`SELECT 1`.then(
+      () => ({ state: 'up' as ServiceState, ms: Math.round(performance.now() - started) }),
+      () => ({ state: 'down' as ServiceState, ms: null })
+    ),
+  ]);
+  return [
+    { name: 'nginx', ...nginx },
+    { name: 'frontend', ...frontend },
+    { name: 'backend', state: 'up' as ServiceState, ms: null },
+    { name: 'postgres', ...postgres },
+  ];
 };
 
 const userSelect = {

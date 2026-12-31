@@ -6,6 +6,14 @@ import { idParam, pageParam, text } from '../utils/http';
 
 const ip = (req: AuthRequest) => req.ip || 'unknown';
 
+export const stats = async (_req: AuthRequest, res: Response) => {
+  res.json(await admin.getStats());
+};
+
+export const services = async (_req: AuthRequest, res: Response) => {
+  res.json({ services: await admin.getServices() });
+};
+
 export const users = async (req: AuthRequest, res: Response) => {
   const filters = { search: text(req.query.search, 40), role: text(req.query.role, 10) };
   res.json(await admin.listUsers(pageParam(req.query.page), filters));
