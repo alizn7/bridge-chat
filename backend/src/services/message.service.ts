@@ -9,9 +9,10 @@ export const getOrCreateDirectConversation = async (userId1: number, userId2: nu
   const existing = await prisma.conversation.findFirst({
     where: {
       isGroup: false,
-      participants: {
-        every: { id: { in: [userId1, userId2] } },
-      },
+      AND: [
+        { participants: { some: { id: userId1 } } },
+        { participants: { some: { id: userId2 } } },
+      ],
     },
     include: {
       participants: { select: { id: true, username: true, displayName: true } },
