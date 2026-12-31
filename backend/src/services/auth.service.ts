@@ -1,10 +1,8 @@
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import bcrypt from 'bcrypt';
 import { config } from '../config';
 import { signToken } from '../utils/jwt';
 import { logAction } from '../utils/logger';
-
-const prisma = new PrismaClient();
 
 export interface RegisterDto {
   username: string;

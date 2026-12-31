@@ -1,10 +1,8 @@
 import { Server, Socket } from 'socket.io';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import { verifyToken } from '../utils/jwt';
 import { saveMessage } from '../services/message.service';
 import { consoleLog } from '../utils/logger';
-
-const prisma = new PrismaClient();
 
 interface AuthSocket extends Socket {
   userId?: number;

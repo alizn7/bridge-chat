@@ -11,11 +11,9 @@ import {
   getUserConversations,
   getConversationMessages,
 } from '../services/message.service';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import { logAction } from '../utils/logger';
 import { v4 as uuidv4 } from 'uuid';
-
-const prisma = new PrismaClient();
 
 // ===== USER =====
 export const searchUsersController = async (req: AuthRequest, res: Response): Promise<void> => {

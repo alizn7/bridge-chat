@@ -1,7 +1,5 @@
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import bcrypt from 'bcrypt';
-
-const prisma = new PrismaClient();
 
 // All bootstrap values come from the environment so nothing sensitive is
 // committed to the repository. Defaults are safe placeholders for local dev.

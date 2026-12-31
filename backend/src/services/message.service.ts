@@ -1,8 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import { v4 as uuidv4 } from 'uuid';
 import { logAction } from '../utils/logger';
-
-const prisma = new PrismaClient();
 
 export const getOrCreateDirectConversation = async (userId1: number, userId2: number, ip: string) => {
   // پیدا کردن چت موجود بین دو نفر

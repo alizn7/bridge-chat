@@ -1,9 +1,7 @@
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../db';
 import bcrypt from 'bcrypt';
 import { config } from '../config';
 import { logAction } from '../utils/logger';
-
-const prisma = new PrismaClient();
 
 // ── آمار کلی سیستم ──
 export const getSystemStats = async () => {
