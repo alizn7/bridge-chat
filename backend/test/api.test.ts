@@ -172,6 +172,35 @@ test('unread counts, read receipts, replies, reactions, edits and deletes', asyn
   assert.equal((await call('GET', `/conversations/${cid}`, a.token)).body.conversation.pinned, null);
 });
 
+test('groups: preview, join, roles, invite rotation and removal', async () => {
+  const [owner, guest, third] = [await register('owner'), await register('guest'), await register('third')];
+  const so = await open(owner.token);
+  const sg = await open(guest.token);
+  const { conversation: g } = (await call('POST', '/conversations/group', owner.token, { name: 'کوهنوردی', memberIds: [] })).body;
+
+  const preview = await call('GET', `/conversations/invite/${g.inviteLink}`, guest.token);
+  assert.equal(preview.body.group.memberCount, 1);
+  assert.equal(preview.body.group.conversationId, null);
+  assert.equal((await call('GET', `/conversations/${g.id}`, guest.token)).status, 403);
+
+  await call('POST', `/conversations/join/${g.inviteLink}`, guest.token);
+  await so.send({ conversationId: g.id, clientId: 'hi', content: 'welcome' });
+  await sg.wait('message:new', (m) => m.content === 'welcome');
+
+  assert.equal((await call('PATCH', `/conversations/${g.id}`, guest.token, { name: 'mine' })).status, 403);
+  assert.equal((await call('DELETE', `/conversations/${g.id}/members/${owner.id}`, guest.token)).status, 403);
+
+  const rotated = await call('POST', `/conversations/${g.id}/invite`, owner.token);
+  assert.notEqual(rotated.body.conversation.inviteLink, g.inviteLink);
+  assert.equal((await call('POST', `/conversations/join/${g.inviteLink}`, third.token)).status, 404);
+
+  await call('DELETE', `/conversations/${g.id}/members/${guest.id}`, owner.token);
+  await sg.wait('conversation:removed', (d) => d.id === g.id);
+  await so.send({ conversationId: g.id, clientId: 'secret', content: 'after removal' });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(!sg.events.some((e) => e.event === 'message:new' && e.data.content === 'after removal'));
+});
+
 test('uploads are typed by content and tied to their sender', async () => {
   const [a, b] = [await register('upa'), await register('upb')];
   const sa = await open(a.token);

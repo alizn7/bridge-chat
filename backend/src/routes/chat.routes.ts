@@ -15,8 +15,11 @@ router.post('/conversations/group', handle(c.createGroup));
 router.get('/conversations/invite/:link', handle(c.previewInvite));
 router.post('/conversations/join/:link', handle(c.joinGroup));
 router.get('/conversations/:id', handle(c.getConversation));
+router.patch('/conversations/:id', handle(c.patchGroup));
 router.put('/conversations/:id/mute', handle(c.muteConversation));
 router.put('/conversations/:id/pin', handle(c.pinMessage));
+router.post('/conversations/:id/invite', handle(c.rotateInvite));
+router.delete('/conversations/:id/members/:userId', handle(c.removeMember));
 router.get('/conversations/:id/messages', handle(c.listMessages));
 router.get('/conversations/:id/media', handle(c.listMedia));
 

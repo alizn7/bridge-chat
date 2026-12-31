@@ -31,12 +31,23 @@ export const createGroup = async (req: AuthRequest, res: Response) => {
   res.status(201).json({ conversation: await conversations.createGroup(req.user.id, input, ip(req)) });
 };
 
+export const patchGroup = async (req: AuthRequest, res: Response) => {
+  const data: { name?: string; avatar?: string | null } = {};
+  if (req.body.name !== undefined) data.name = text(req.body.name, 60);
+  if (req.body.avatar !== undefined) data.avatar = avatar(req.body.avatar, 'g');
+  res.json({ conversation: await conversations.updateGroup(idParam(req.params.id), req.user.id, data) });
+};
+
 export const previewInvite = async (req: AuthRequest, res: Response) => {
   res.json({ group: await conversations.previewInvite(req.params.link, req.user.id) });
 };
 
 export const joinGroup = async (req: AuthRequest, res: Response) => {
   res.json({ conversation: await conversations.joinByInvite(req.params.link, req.user.id, ip(req)) });
+};
+
+export const rotateInvite = async (req: AuthRequest, res: Response) => {
+  res.json({ conversation: await conversations.rotateInvite(idParam(req.params.id), req.user.id) });
 };
 
 export const muteConversation = async (req: AuthRequest, res: Response) => {
@@ -46,6 +57,10 @@ export const muteConversation = async (req: AuthRequest, res: Response) => {
 export const pinMessage = async (req: AuthRequest, res: Response) => {
   const messageId = optionalId(req.body.messageId) ?? null;
   res.json({ conversation: await conversations.setPinned(idParam(req.params.id), req.user.id, messageId) });
+};
+
+export const removeMember = async (req: AuthRequest, res: Response) => {
+  res.json(await conversations.removeMember(idParam(req.params.id), req.user.id, idParam(req.params.userId), ip(req)));
 };
 
 export const listMessages = async (req: AuthRequest, res: Response) => {

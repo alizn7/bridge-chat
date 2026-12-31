@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../db';
-import { emitToConversation, emitToUser, isOnline, joinConversation } from '../realtime';
+import { emitToConversation, emitToUser, isOnline, joinConversation, leaveConversation } from '../realtime';
 import { badRequest, forbidden, notFound } from '../utils/http';
 import { logAction } from '../utils/logger';
 import { addSystemMessage, assertMember } from './message.service';
@@ -193,6 +193,27 @@ export const joinByInvite = async (inviteLink: string, userId: number, ip: strin
   return getConversation(group.id, userId);
 };
 
+const assertOwner = async (id: number, userId: number) => {
+  const membership = await assertMember(id, userId);
+  if (!membership.conversation.isGroup) throw badRequest('این گفت‌وگو گروه نیست');
+  if (membership.role !== 'OWNER') throw forbidden('فقط سازنده‌ی گروه می‌تواند این کار را بکند');
+};
+
+export const updateGroup = async (id: number, userId: number, data: { name?: string; avatar?: string | null }) => {
+  await assertOwner(id, userId);
+  if (data.name !== undefined && data.name.length < 2) throw badRequest('نام گروه حداقل ۲ نویسه باشد');
+  await prisma.conversation.update({ where: { id }, data });
+  changed(id);
+  return getConversation(id, userId);
+};
+
+export const rotateInvite = async (id: number, userId: number) => {
+  await assertOwner(id, userId);
+  await prisma.conversation.update({ where: { id }, data: { inviteLink: randomUUID() } });
+  changed(id);
+  return getConversation(id, userId);
+};
+
 export const setMuted = async (id: number, userId: number, muted: boolean) => {
   await assertMember(id, userId);
   await prisma.membership.update({ where: { conversationId_userId: { conversationId: id, userId } }, data: { muted } });
@@ -214,4 +235,32 @@ export const setPinned = async (id: number, userId: number, messageId: number | 
   await prisma.conversation.update({ where: { id }, data: { pinnedMessageId: messageId } });
   changed(id);
   return getConversation(id, userId);
+};
+
+export const removeMember = async (id: number, actorId: number, targetId: number, ip: string) => {
+  const membership = await assertMember(id, actorId);
+  if (!membership.conversation.isGroup) throw badRequest('از گفت‌وگوی خصوصی نمی‌شود خارج شد');
+  const leaving = actorId === targetId;
+  if (!leaving) await assertOwner(id, actorId);
+
+  const removed = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.membership.deleteMany({ where: { conversationId: id, userId: targetId } });
+    if (count === 0) return false;
+    const rest = await tx.membership.findMany({ where: { conversationId: id }, orderBy: { joinedAt: 'asc' } });
+    if (rest.length > 0 && !rest.some((m) => m.role === 'OWNER')) {
+      await tx.membership.update({
+        where: { conversationId_userId: { conversationId: id, userId: rest[0].userId } },
+        data: { role: 'OWNER' },
+      });
+    }
+    return true;
+  });
+  if (!removed) throw notFound('این کاربر عضو گروه نیست');
+
+  leaveConversation(targetId, id);
+  emitToUser(targetId, 'conversation:removed', { id });
+  await addSystemMessage(id, targetId, leaving ? 'left' : 'removed');
+  await logAction(leaving ? 'GROUP_LEFT' : 'GROUP_MEMBER_REMOVED', ip, actorId, { conversationId: id, targetId });
+  changed(id);
+  return { success: true };
 };
