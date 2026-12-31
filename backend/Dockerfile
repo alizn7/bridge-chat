@@ -25,6 +25,7 @@ COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/dist ./dist
 COPY --chown=node:node package.json docker-entrypoint.sh ./
 COPY --chown=node:node prisma/migrations ./prisma/migrations
+COPY --chown=node:node demo ./demo
 
 EXPOSE 4000
 ENTRYPOINT ["sh", "./docker-entrypoint.sh"]
