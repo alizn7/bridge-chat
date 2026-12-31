@@ -1,36 +1,48 @@
 import type { Metadata, Viewport } from 'next';
+import '@fontsource-variable/vazirmatn';
+import '@fontsource/lalezar/arabic-400.css';
+import '@fontsource/lalezar/latin-400.css';
 import './globals.css';
+import { Toaster } from 'sonner';
+import { themeScript } from '@/lib/theme';
+import ServiceWorker from '@/components/ServiceWorker';
 
 export const metadata: Metadata = {
-  title: 'پل | Bridge Chat',
-  description: 'پیام‌رسان امن و خصوصی',
+  title: 'گذر، پیام‌رسان خصوصی روی سرور خودتان',
+  description: 'پیام‌رسان دعوت‌نامه‌ای برای تیم‌ها و جمع‌های کوچک که کامل روی سرور خودتان اجرا می‌شود.',
   manifest: '/manifest.json',
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: 'black-translucent',
-    title: 'پل',
-  },
+  icons: { icon: '/icon.svg', apple: '/icons/icon-192.png' },
+  appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'گذر' },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#080c14',
+  themeColor: '#0d3d47',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fa" dir="rtl">
+    <html lang="fa" dir="rtl" suppressHydrationWarning>
       <head>
-        <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Toaster
+          dir="rtl"
+          position="top-center"
+          toastOptions={{
+            classNames: {
+              toast: '!rounded-2xl !border-0 !bg-[#08282f] !font-sans !text-white !shadow-xl',
+              error: '!bg-[#8f2a12]',
+            },
+          }}
+        />
+        <ServiceWorker />
+      </body>
     </html>
   );
 }

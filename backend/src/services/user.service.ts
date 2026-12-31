@@ -1,65 +1,49 @@
-import { PrismaClient } from '@prisma/client';
-import { config } from '../config';
-import { logAction } from '../utils/logger';
+import { prisma } from '../db';
+import { emitToConversation } from '../realtime';
+import { badRequest } from '../utils/http';
+import { profileSelect } from './auth.service';
 
-const prisma = new PrismaClient();
+export const searchUsers = async (rawQuery: string, requesterId: number) => {
+  const query = rawQuery.trim().replace(/^@/, '');
+  if (query.length < 2) throw badRequest('حداقل ۲ نویسه بنویسید');
 
-export const searchUsers = async (query: string, requesterId: number, ip: string) => {
-  if (!query || query.trim().length < 2) {
-    throw new Error('حداقل ۲ کاراکتر وارد کنید');
-  }
-
-  const cleanQuery = query.toLowerCase().trim().replace('@', '');
-
-  await logAction('USER_SEARCH', ip, requesterId, { query: cleanQuery });
-
-  // Admins are always discoverable, even if they have allowSearch = false,
-  // so that any member can start a direct chat with support.
-  const users = await prisma.user.findMany({
+  // Admins can always be found, so any member is able to reach support.
+  return prisma.user.findMany({
     where: {
-      username: { contains: cleanQuery, mode: 'insensitive' },
+      id: { not: requesterId },
       isActive: true,
-      NOT: { id: requesterId }, // exclude self
-      OR: [
-        { allowSearch: true },
-        { role: 'ADMIN' },
+      AND: [
+        {
+          OR: [
+            { username: { contains: query, mode: 'insensitive' } },
+            { displayName: { contains: query, mode: 'insensitive' } },
+          ],
+        },
+        { OR: [{ allowSearch: true }, { role: 'ADMIN' }] },
       ],
     },
-    select: {
-      id: true,
-      username: true,
-      displayName: true,
-    },
-    take: config.maxSearchResults,
+    select: { id: true, username: true, displayName: true, avatar: true },
+    orderBy: { username: 'asc' },
+    take: 10,
   });
-
-  return users;
 };
 
-export const getUserById = async (id: number) => {
-  const user = await prisma.user.findUnique({
-    where: { id },
-    select: {
-      id: true,
-      username: true,
-      displayName: true,
-      role: true,
-      isActive: true,
-      createdAt: true,
-    },
-  });
+export const updateProfile = async (
+  userId: number,
+  data: { displayName?: string | null; avatar?: string | null; allowSearch?: boolean }
+) => {
+  const user = await prisma.user.update({ where: { id: userId }, data, select: profileSelect });
 
-  if (!user) {
-    throw new Error('کاربر پیدا نشد');
+  if (data.displayName !== undefined || data.avatar !== undefined) {
+    const memberships = await prisma.membership.findMany({ where: { userId }, select: { conversationId: true } });
+    for (const { conversationId } of memberships) {
+      emitToConversation(conversationId, 'user:updated', {
+        id: user.id,
+        username: user.username,
+        displayName: user.displayName,
+        avatar: user.avatar,
+      });
+    }
   }
-
   return user;
-};
-
-export const updateSearchVisibility = async (userId: number, allowSearch: boolean) => {
-  return prisma.user.update({
-    where: { id: userId },
-    data: { allowSearch },
-    select: { id: true, username: true, allowSearch: true },
-  });
 };

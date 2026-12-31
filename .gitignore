@@ -18,9 +18,6 @@ build/
 *.log
 npm-debug.log*
 
-# Docker
-devops/ssl/
-
 # Database
 *.db
 *.sqlite
@@ -34,3 +31,7 @@ backend/uploads/
 
 # Prisma
 backend/prisma/*.db
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts

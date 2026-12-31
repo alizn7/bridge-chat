@@ -4,6 +4,9 @@ This document walks through how Bridge Chat went from a working codebase to a li
 domain-backed, TLS-secured deployment on a single VPS — and, more usefully, through
 every problem encountered along the way and how each was diagnosed and fixed.
 
+> Sections 1 to 7 describe version 1 and are kept as the original record.
+> [Section 8](#8-upgrading-from-version-1) covers what version 2 changed.
+
 The goal here is not a glossy "it just works" story. The interesting engineering was
 in the debugging.
 
@@ -210,3 +213,53 @@ For the 4 GB / 2-core VPS:
   the order of ~10 MB/day — a 100 GB monthly allowance lasts a long time.
 
 Conclusion: this single node comfortably handles well over 100 active users.
+
+## 8. Upgrading from version 1
+
+### Steps
+
+```bash
+devops/backup.sh          # take a backup first
+git pull
+cd devops
+docker compose --env-file ../.env up -d --build
+```
+
+The database volume keeps its name, so the data stays where it is. On start the
+backend sees that the tables were made by `prisma db push`, records that state as
+migration `0001_init`, and applies `0002_gozar` in one transaction. If anything
+fails, the transaction rolls back and the old tables are untouched.
+
+- Chats, groups, messages and invite codes are kept. Old messages count as read.
+- The owner of each group comes from the audit log. If the log has no record, the
+  member with the oldest account becomes the owner.
+- `JWT_SECRET` must have at least 32 characters. The server refuses to start otherwise.
+- Behind a CDN, add `TRUST_PROXY=2` to `.env`.
+- Going back to version 1 needs the backup, because the member table has changed.
+
+### What changed, and why
+
+| Version 1 | Version 2 |
+|---|---|
+| `next build` failed on type errors | Builds, and CI checks it on every push |
+| Any signed-in user could join any chat's socket room by its number | The server picks the rooms from the member list |
+| A blocked user stayed signed in until the token expired | Blocking, role changes and password resets apply at once |
+| Two people could use the last place of an invite code | The limit is checked inside the update itself |
+| nginx and the app saw every visitor as one IP | Real IPs, through `TRUST_PROXY` |
+| `/api/auth/me` shared the login rate limit | Only login and registration have the strict limit |
+| Images were sent as text and rejected by the 2000-character limit | Separate uploads on disk, with progress |
+| Closing one tab marked the user offline | Offline only after the last tab closes |
+| `prisma db push` on boot | Versioned migrations |
+| A rebuild for every domain | One image for any domain |
+| Every message wrote a row in the audit log | Messages and searches are no longer logged |
+
+### Restoring a backup
+
+Into an empty install, from the `devops` folder:
+
+```bash
+docker compose --env-file ../.env up -d postgres
+gunzip -c bridge_<stamp>.sql.gz | docker exec -i bridge_postgres sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose --env-file ../.env up -d --build
+docker exec -i bridge_backend tar -C /app -xzf - < uploads_<stamp>.tar.gz
+```

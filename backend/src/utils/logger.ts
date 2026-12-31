@@ -1,24 +1,21 @@
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from '../db';
 
 export type LogAction =
   | 'REGISTER'
   | 'LOGIN'
   | 'LOGIN_FAILED'
-  | 'MSG_SENT'
   | 'INVITE_CREATED'
-  | 'INVITE_USED'
   | 'INVITE_TOGGLED'
   | 'INVITE_DELETED'
   | 'GROUP_CREATED'
   | 'GROUP_JOINED'
-  | 'USER_SEARCH'
-  | 'CONVERSATION_STARTED'
+  | 'GROUP_LEFT'
+  | 'GROUP_MEMBER_REMOVED'
   | 'USER_ACTIVATED'
   | 'USER_DEACTIVATED'
   | 'USER_DELETED'
   | 'ROLE_CHANGED'
+  | 'PASSWORD_CHANGED'
   | 'PASSWORD_RESET';
 
 export const logAction = async (
@@ -29,24 +26,15 @@ export const logAction = async (
 ): Promise<void> => {
   try {
     await prisma.log.create({
-      data: {
-        action,
-        ip,
-        userId: userId ?? null,
-        meta: meta ? JSON.stringify(meta) : null,
-      },
+      data: { action, ip, userId: userId ?? null, meta: meta ? JSON.stringify(meta) : null },
     });
   } catch (error) {
-    console.error('Logger error:', error);
+    consoleLog('ERROR', 'Audit log write failed', error);
   }
 };
 
 export const consoleLog = (level: 'INFO' | 'WARN' | 'ERROR', message: string, data?: unknown): void => {
-  const timestamp = new Date().toISOString();
-  const prefix = `[${timestamp}] [${level}]`;
-  if (data) {
-    console.log(`${prefix} ${message}`, data);
-  } else {
-    console.log(`${prefix} ${message}`);
-  }
+  const line = `[${new Date().toISOString()}] [${level}] ${message}`;
+  if (data !== undefined) console.log(line, data);
+  else console.log(line);
 };

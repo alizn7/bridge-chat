@@ -1,96 +1,87 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { toast } from 'sonner';
-import { api } from '@/lib/api';
-import { reconnectSocket } from '@/lib/socket';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { Field, PasswordField, safeNext } from '@/components/AuthFields';
+import { Logo } from '@/components/Logo';
+import SceneCard from '@/components/scene/SceneCard';
+import { api, setToken } from '@/lib/api';
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
-  const [form, setForm] = useState({ username: '', password: '' });
-  const [loading, setLoading] = useState(false);
+  const next = useSearchParams().get('next');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-
+    setBusy(true);
+    setError('');
     try {
-      const res = await api.login(form) as { token: string; user: { userId: number; username: string; role: string } };
-      localStorage.setItem('bridge_token', res.token);
-      localStorage.setItem('bridge_user', JSON.stringify(res.user));
-      reconnectSocket();
-      toast.success('خوش آمدید!');
-      router.push('/chat');
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'خطا در ورود');
-    } finally {
-      setLoading(false);
+      const { token } = await api.login({ username, password });
+      setToken(token);
+      router.replace(safeNext(next));
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-950 px-4">
-      <div className="w-full max-w-md">
-        {/* لوگو */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-600 rounded-2xl mb-4">
-            <span className="text-3xl">🌉</span>
-          </div>
-          <h1 className="text-3xl font-bold text-white">پل</h1>
-          <p className="text-gray-400 mt-1">سامانه ارتباطی امن</p>
-        </div>
-
-        <div className="bg-gray-900 rounded-2xl p-8 border border-gray-800 shadow-2xl">
-          <h2 className="text-xl font-bold text-white mb-6">ورود به حساب</h2>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm text-gray-400 mb-1">نام کاربری</label>
-              <input
-                type="text"
-                value={form.username}
-                onChange={(e) => setForm({ ...form, username: e.target.value })}
-                placeholder="username"
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
-                required
-                autoComplete="username"
-                dir="ltr"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm text-gray-400 mb-1">رمز عبور</label>
-              <input
-                type="password"
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder="••••••••"
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
-                required
-                autoComplete="current-password"
-                dir="ltr"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-colors mt-2"
-            >
-              {loading ? 'در حال ورود...' : 'ورود'}
-            </button>
-          </form>
-
-          <p className="text-center text-gray-500 text-sm mt-6">
-            حساب ندارید؟{' '}
-            <Link href="/auth/register" className="text-blue-400 hover:text-blue-300">
-              ثبت‌نام
-            </Link>
-          </p>
-        </div>
+    <>
+      <div className="mb-7 text-center">
+        <Link href="/" aria-label="صفحه‌ی اصلی گذر">
+          <Logo className="mx-auto" />
+        </Link>
+        <h1 className="mt-3 font-display text-[30px]">خوش برگشتید</h1>
       </div>
-    </div>
+      <form onSubmit={submit} className="space-y-5">
+        <Field
+          label="نام کاربری"
+          dir="ltr"
+          autoFocus
+          required
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+        />
+        <PasswordField
+          label="رمز عبور"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        {error && (
+          <p role="alert" className="rounded-2xl bg-selected px-4 py-3 text-sm font-semibold text-accent">
+            {error}
+          </p>
+        )}
+        <button className="btn btn-primary h-[52px] w-full text-base" disabled={busy}>
+          {busy ? 'در حال ورود…' : 'ورود'}
+        </button>
+      </form>
+      <p className="mt-7 text-center text-[15px] text-muted">
+        کد دعوت دارید؟{' '}
+        <Link className="font-bold text-accent" href={next ? `/auth/register?next=${encodeURIComponent(next)}` : '/auth/register'}>
+          ساخت حساب
+        </Link>
+      </p>
+    </>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <SceneCard>
+      <Suspense>
+        <LoginForm />
+      </Suspense>
+    </SceneCard>
   );
 }

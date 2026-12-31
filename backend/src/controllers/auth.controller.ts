@@ -1,69 +1,42 @@
 import { Request, Response } from 'express';
-import { registerUser, loginUser } from '../services/auth.service';
+import { AuthRequest } from '../middleware/auth.middleware';
+import { changePassword, getProfile, loginUser, registerUser } from '../services/auth.service';
+import { badRequest, text } from '../utils/http';
 
-export const register = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { username, password, displayName, inviteCode } = req.body;
+const ip = (req: Request) => req.ip || 'unknown';
 
-    if (!username || !password || !inviteCode) {
-      res.status(400).json({ error: 'نام کاربری، رمز عبور و کد دعوت الزامی است' });
-      return;
-    }
-
-    if (username.length < 3 || username.length > 30) {
-      res.status(400).json({ error: 'نام کاربری باید بین ۳ تا ۳۰ کاراکتر باشد' });
-      return;
-    }
-
-    if (password.length < 6) {
-      res.status(400).json({ error: 'رمز عبور باید حداقل ۶ کاراکتر باشد' });
-      return;
-    }
-
-    // فقط حروف انگلیسی، عدد، آندرلاین و نقطه
-    if (!/^[a-zA-Z0-9_.]+$/.test(username)) {
-      res.status(400).json({ error: 'نام کاربری فقط می‌تواند شامل حروف انگلیسی، عدد، نقطه و آندرلاین باشد' });
-      return;
-    }
-
-    const ip = req.ip || req.connection.remoteAddress || 'unknown';
-    const result = await registerUser({ username, password, displayName, inviteCode }, ip);
-
-    res.status(201).json({ message: 'ثبت‌نام موفق', ...result });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'خطا در ثبت‌نام';
-    res.status(400).json({ error: msg });
-  }
+const newPassword = (value: unknown): string => {
+  const password = typeof value === 'string' ? value : '';
+  if (password.length < 6) throw badRequest('رمز عبور باید حداقل ۶ نویسه باشد');
+  // bcrypt ignores everything after byte 72, so a longer password would give false confidence.
+  if (Buffer.byteLength(password) > 72) throw badRequest('رمز عبور خیلی بلند است');
+  return password;
 };
 
-export const login = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { username, password } = req.body;
-
-    if (!username || !password) {
-      res.status(400).json({ error: 'نام کاربری و رمز عبور الزامی است' });
-      return;
-    }
-
-    const ip = req.ip || req.connection.remoteAddress || 'unknown';
-    const result = await loginUser({ username, password }, ip);
-
-    res.status(200).json({ message: 'ورود موفق', ...result });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'خطا در ورود';
-    res.status(401).json({ error: msg });
+export const register = async (req: Request, res: Response) => {
+  const username = text(req.body.username, 64);
+  const inviteCode = text(req.body.inviteCode, 64);
+  if (!username || !inviteCode) throw badRequest('کد دعوت و نام کاربری لازم است');
+  if (!/^[a-zA-Z0-9_.]{3,30}$/.test(username)) {
+    throw badRequest('نام کاربری باید ۳ تا ۳۰ نویسه باشد: حروف انگلیسی، عدد، نقطه و خط زیر');
   }
+  const password = newPassword(req.body.password);
+  const displayName = text(req.body.displayName, 40);
+  res.status(201).json(await registerUser({ username, password, displayName, inviteCode }, ip(req)));
 };
 
-export const getMe = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const user = (req as { user?: { userId: number; username: string; role: string } }).user;
-    if (!user) {
-      res.status(401).json({ error: 'احراز هویت نشده' });
-      return;
-    }
-    res.json({ userId: user.userId, username: user.username, role: user.role });
-  } catch {
-    res.status(500).json({ error: 'خطای سرور' });
-  }
+export const login = async (req: Request, res: Response) => {
+  const username = text(req.body.username, 64);
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  if (!username || !password) throw badRequest('نام کاربری و رمز عبور لازم است');
+  res.json(await loginUser({ username, password }, ip(req)));
+};
+
+export const me = async (req: AuthRequest, res: Response) => {
+  res.json({ user: await getProfile(req.user.id) });
+};
+
+export const password = async (req: AuthRequest, res: Response) => {
+  const current = typeof req.body.current === 'string' ? req.body.current : '';
+  res.json(await changePassword(req.user.id, current, newPassword(req.body.next), ip(req), text(req.body.socketId, 40) || undefined));
 };

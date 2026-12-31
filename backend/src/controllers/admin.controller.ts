@@ -1,157 +1,61 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth.middleware';
-import {
-  getSystemStats,
-  getAllUsers,
-  getUserDetails,
-  toggleUserActive,
-  changeUserRole,
-  resetUserPassword,
-  deleteUser,
-  getAllInviteCodes,
-  toggleInviteCode,
-  deleteInviteCode,
-  getSystemLogs,
-} from '../services/admin.service';
+import * as admin from '../services/admin.service';
+import * as invites from '../services/invite.service';
+import { idParam, pageParam, text } from '../utils/http';
 
-const ip = (req: AuthRequest) => req.ip || req.connection?.remoteAddress || 'unknown';
+const ip = (req: AuthRequest) => req.ip || 'unknown';
 
-// ── آمار ──
-export const statsController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const stats = await getSystemStats();
-    res.json(stats);
-  } catch {
-    res.status(500).json({ error: 'خطای سرور' });
-  }
+export const stats = async (_req: AuthRequest, res: Response) => {
+  res.json(await admin.getStats());
 };
 
-// ── کاربران ──
-export const usersController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const page = parseInt(req.query.page as string) || 1;
-    const limit = parseInt(req.query.limit as string) || 20;
-    const search = req.query.search as string | undefined;
-    const role = req.query.role as string | undefined;
-    const isActive =
-      req.query.isActive === 'true' ? true :
-      req.query.isActive === 'false' ? false :
-      undefined;
-
-    const result = await getAllUsers(page, limit, search, role, isActive);
-    res.json(result);
-  } catch {
-    res.status(500).json({ error: 'خطای سرور' });
-  }
+export const services = async (_req: AuthRequest, res: Response) => {
+  res.json({ services: await admin.getServices() });
 };
 
-export const userDetailController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const userId = parseInt(req.params.userId);
-    if (isNaN(userId)) { res.status(400).json({ error: 'شناسه نامعتبر' }); return; }
-    const result = await getUserDetails(userId);
-    res.json(result);
-  } catch (e) {
-    res.status(404).json({ error: e instanceof Error ? e.message : 'خطا' });
-  }
+export const users = async (req: AuthRequest, res: Response) => {
+  const filters = { search: text(req.query.search, 40), role: text(req.query.role, 10) };
+  res.json(await admin.listUsers(pageParam(req.query.page), filters));
 };
 
-export const toggleActiveController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const targetId = parseInt(req.params.userId);
-    const result = await toggleUserActive(targetId, req.user!.userId, ip(req));
-    res.json(result);
-  } catch (e) {
-    res.status(400).json({ error: e instanceof Error ? e.message : 'خطا' });
-  }
+export const user = async (req: AuthRequest, res: Response) => {
+  res.json(await admin.getUserDetails(idParam(req.params.id)));
 };
 
-export const changeRoleController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const targetId = parseInt(req.params.userId);
-    const { role } = req.body;
-    if (!role) { res.status(400).json({ error: 'نقش الزامی است' }); return; }
-    const result = await changeUserRole(targetId, role, req.user!.userId, ip(req));
-    res.json(result);
-  } catch (e) {
-    res.status(400).json({ error: e instanceof Error ? e.message : 'خطا' });
-  }
+export const toggleActive = async (req: AuthRequest, res: Response) => {
+  res.json({ user: await admin.toggleActive(idParam(req.params.id), req.user.id, ip(req)) });
 };
 
-export const resetPasswordController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const targetId = parseInt(req.params.userId);
-    const { newPassword } = req.body;
-    if (!newPassword) { res.status(400).json({ error: 'رمز جدید الزامی است' }); return; }
-    const result = await resetUserPassword(targetId, newPassword, req.user!.userId, ip(req));
-    res.json(result);
-  } catch (e) {
-    res.status(400).json({ error: e instanceof Error ? e.message : 'خطا' });
-  }
+export const changeRole = async (req: AuthRequest, res: Response) => {
+  res.json({ user: await admin.changeRole(idParam(req.params.id), text(req.body.role, 10), req.user.id, ip(req)) });
 };
 
-export const deleteUserController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const targetId = parseInt(req.params.userId);
-    const result = await deleteUser(targetId, req.user!.userId, ip(req));
-    res.json(result);
-  } catch (e) {
-    res.status(400).json({ error: e instanceof Error ? e.message : 'خطا' });
-  }
+export const resetPassword = async (req: AuthRequest, res: Response) => {
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  res.json(await admin.resetPassword(idParam(req.params.id), password, req.user.id, ip(req)));
 };
 
-// ── کدهای دعوت ──
-export const inviteCodesController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const page = parseInt(req.query.page as string) || 1;
-    const result = await getAllInviteCodes(page);
-    res.json(result);
-  } catch {
-    res.status(500).json({ error: 'خطای سرور' });
-  }
+export const deleteUser = async (req: AuthRequest, res: Response) => {
+  res.json(await admin.deleteUser(idParam(req.params.id), req.user.id, ip(req)));
 };
 
-export const toggleInviteController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const inviteId = parseInt(req.params.inviteId);
-    const result = await toggleInviteCode(inviteId, req.user!.userId, ip(req));
-    res.json(result);
-  } catch (e) {
-    res.status(400).json({ error: e instanceof Error ? e.message : 'خطا' });
-  }
+export const listInvites = async (req: AuthRequest, res: Response) => {
+  res.json(await invites.listInvites(pageParam(req.query.page)));
 };
 
-export const deleteInviteController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const inviteId = parseInt(req.params.inviteId);
-    const result = await deleteInviteCode(inviteId, req.user!.userId, ip(req));
-    res.json(result);
-  } catch (e) {
-    res.status(400).json({ error: e instanceof Error ? e.message : 'خطا' });
-  }
+export const createInvite = async (req: AuthRequest, res: Response) => {
+  res.status(201).json({ invite: await invites.createInvite(Number(req.body.maxUses ?? 5), req.user.id, ip(req)) });
 };
 
-// ── لاگ‌ها ──
-export const logsController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const page = parseInt(req.query.page as string) || 1;
-    const userId = req.query.userId ? parseInt(req.query.userId as string) : undefined;
-    const action = req.query.action as string | undefined;
-    const result = await getSystemLogs(page, 30, userId, action);
-    res.json(result);
-  } catch {
-    res.status(500).json({ error: 'خطای سرور' });
-  }
+export const toggleInvite = async (req: AuthRequest, res: Response) => {
+  res.json({ invite: await invites.toggleInvite(idParam(req.params.id), req.user.id, ip(req)) });
 };
 
-// ── ایجاد کد دعوت توسط ادمین ──
-export const createInviteController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const { maxUses = 5 } = req.body;
-    const { createInviteCode } = await import('../services/admin.service');
-    const result = await createInviteCode(maxUses, req.user!.userId, ip(req));
-    res.json(result);
-  } catch (e) {
-    res.status(400).json({ error: e instanceof Error ? e.message : 'خطا' });
-  }
+export const deleteInvite = async (req: AuthRequest, res: Response) => {
+  res.json(await invites.deleteInvite(idParam(req.params.id), req.user.id, ip(req)));
+};
+
+export const logs = async (req: AuthRequest, res: Response) => {
+  res.json(await admin.listLogs(pageParam(req.query.page), text(req.query.group, 20) || undefined));
 };

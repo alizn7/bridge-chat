@@ -1,56 +1,49 @@
 import type { Config } from 'tailwindcss';
 
+const token = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
+
 const config: Config = {
-  content: [
-    './pages/**/*.{js,ts,jsx,tsx,mdx}',
-    './components/**/*.{js,ts,jsx,tsx,mdx}',
-    './app/**/*.{js,ts,jsx,tsx,mdx}',
-  ],
+  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}'],
+  darkMode: ['selector', '[data-theme="dark"]'],
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Vazir', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['Vazirmatn Variable', 'Tahoma', 'sans-serif'],
+        display: ['Lalezar', 'Vazirmatn Variable', 'Tahoma', 'sans-serif'],
       },
       colors: {
-        bg: {
-          base:     '#080c14',
-          surface:  '#0f1623',
-          elevated: '#151d2e',
-          hover:    '#1a2338',
-          active:   '#1f2a42',
-        },
-        border: {
-          DEFAULT: '#1e2d47',
-          light:   '#253452',
-        },
-        accent: {
-          DEFAULT: '#3b82f6',
-          hover:   '#2563eb',
-        },
+        canvas: token('canvas'),
+        panel: token('panel'),
+        field: token('field'),
+        chat: token('chat'),
+        line: token('line'),
+        ink: token('ink'),
+        muted: token('muted'),
+        accent: token('accent'),
+        selected: token('selected'),
+        bubble: token('bubble'),
+        own: token('own'),
+        'own-ink': token('own-ink'),
+        good: token('good'),
+        coral: '#ff7253',
+        'coral-ink': '#2b0c04',
+        amber: '#ffc46b',
+        teal: '#0d4f5b',
+        lagoon: '#2b8a8c',
+        online: '#2cc48e',
+      },
+      borderRadius: { panel: '28px', card: '26px' },
+      keyframes: {
+        rise: { from: { opacity: '0', transform: 'translateY(8px)' }, to: { opacity: '1', transform: 'none' } },
+        fade: { from: { opacity: '0' }, to: { opacity: '1' } },
+        dot: { '0%, 60%, 100%': { transform: 'none', opacity: '.35' }, '30%': { transform: 'translateY(-3px)', opacity: '1' } },
+        flash: { '0%, 60%': { backgroundColor: 'rgb(255 196 107 / .45)' }, '100%': { backgroundColor: 'transparent' } },
       },
       animation: {
-        'bounce-dot': 'bounce-dot 1.4s infinite ease-in-out',
-        'fade-in':    'fade-in 0.25s ease-out',
-        'msg-in':     'msg-in 0.18s ease-out forwards',
-        shimmer:      'shimmer 1.5s infinite',
-      },
-      keyframes: {
-        'bounce-dot': {
-          '0%, 80%, 100%': { transform: 'scale(0.4)', opacity: '0.4' },
-          '40%':           { transform: 'scale(1)',   opacity: '1' },
-        },
-        'fade-in': {
-          from: { opacity: '0' },
-          to:   { opacity: '1' },
-        },
-        'msg-in': {
-          from: { opacity: '0', transform: 'translateY(6px)' },
-          to:   { opacity: '1', transform: 'translateY(0)' },
-        },
-        shimmer: {
-          '0%':   { backgroundPosition: '-200% 0' },
-          '100%': { backgroundPosition:  '200% 0' },
-        },
+        rise: 'rise .22s ease-out both',
+        fade: 'fade .18s ease-out both',
+        dot: 'dot 1.2s infinite ease-in-out',
+        flash: 'flash 1.8s ease-out both',
       },
     },
   },

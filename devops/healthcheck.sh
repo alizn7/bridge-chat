@@ -1,31 +1,20 @@
 #!/bin/bash
-# اسکریپت چک سلامت سرویس
-# می‌توانید این را به cron اضافه کنید: */5 * * * * /path/to/healthcheck.sh
+# Exits with 1 when something is down, so cron or a monitor can react to it.
+BASE_URL="${BASE_URL:-http://localhost}"
+failed=0
 
-BACKEND_URL="http://localhost/api/health"
-LOG_FILE="/var/log/bridge-health.log"
-TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
-
-check_service() {
-  local name=$1
-  local url=$2
-  local response=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "$url")
-  if [ "$response" = "200" ]; then
-    echo "[$TIMESTAMP] ✅ $name: OK"
+check() {
+  local code
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$2")
+  if [ "$code" = "200" ]; then
+    echo "$(date '+%F %T') OK      $1"
   else
-    echo "[$TIMESTAMP] ❌ $name: FAILED (HTTP $response)"
-    # اینجا می‌توانید اعلان ارسال کنید (ایمیل، تلگرام و...)
+    echo "$(date '+%F %T') FAILED  $1 (HTTP $code)"
+    failed=1
   fi
 }
 
-check_service "Backend API" "$BACKEND_URL"
-check_db() {
-  local result=$(docker exec bridge_postgres pg_isready -U bridge_user -d bridge_chat 2>&1)
-  if echo "$result" | grep -q "accepting connections"; then
-    echo "[$TIMESTAMP] ✅ PostgreSQL: OK"
-  else
-    echo "[$TIMESTAMP] ❌ PostgreSQL: FAILED"
-  fi
-}
-check_db
-
+check "nginx"              "$BASE_URL/healthz"
+check "frontend"           "$BASE_URL/"
+check "backend + database" "$BASE_URL/api/ready"
+exit $failed

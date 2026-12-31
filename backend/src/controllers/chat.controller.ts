@@ -1,171 +1,122 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth.middleware';
-import {
-  searchUsers,
-  updateSearchVisibility,
-} from '../services/user.service';
-import {
-  getOrCreateDirectConversation,
-  createGroupConversation,
-  joinGroupByInviteLink,
-  getUserConversations,
-  getConversationMessages,
-} from '../services/message.service';
-import { PrismaClient } from '@prisma/client';
-import { logAction } from '../utils/logger';
-import { v4 as uuidv4 } from 'uuid';
+import * as conversations from '../services/conversation.service';
+import * as invites from '../services/invite.service';
+import * as messages from '../services/message.service';
+import { AttachmentKind, saveUpload } from '../services/upload.service';
+import { searchUsers, updateProfile } from '../services/user.service';
+import { badRequest, idParam, optionalId, text } from '../utils/http';
 
-const prisma = new PrismaClient();
+const ip = (req: AuthRequest) => req.ip || 'unknown';
 
-// ===== USER =====
-export const searchUsersController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const query = req.query.query as string;
-    const userId = req.user!.userId;
-    const ip = req.ip || 'unknown';
-
-    const users = await searchUsers(query, userId, ip);
-    res.json({ users });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'خطا در جستجو';
-    res.status(400).json({ error: msg });
-  }
+const avatar = (value: unknown, prefix: 'p' | 'g'): string | null => {
+  if (value === null || value === '') return null;
+  if (typeof value !== 'string' || !new RegExp(`^${prefix}\\d{1,2}$`).test(value)) throw badRequest('تصویر نامعتبر است');
+  return value;
 };
 
-export const updateVisibilityController = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const { allowSearch } = req.body;
-    const userId = req.user!.userId;
-    const result = await updateSearchVisibility(userId, Boolean(allowSearch));
-    res.json(result);
-  } catch {
-    res.status(500).json({ error: 'خطای سرور' });
-  }
+export const findUsers = async (req: AuthRequest, res: Response) => {
+  res.json({ users: await searchUsers(text(req.query.query, 40), req.user.id) });
 };
 
-// ===== CONVERSATION =====
-export const startDirectChat = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const targetId = parseInt(req.params.userId);
-    const myId = req.user!.userId;
-    const ip = req.ip || 'unknown';
-
-    if (isNaN(targetId) || targetId === myId) {
-      res.status(400).json({ error: 'شناسه کاربر نامعتبر است' });
-      return;
-    }
-
-    const conversation = await getOrCreateDirectConversation(myId, targetId, ip);
-    res.json({ conversation });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'خطا در شروع چت';
-    res.status(400).json({ error: msg });
-  }
+export const patchMe = async (req: AuthRequest, res: Response) => {
+  const { body } = req;
+  const data: Parameters<typeof updateProfile>[1] = {};
+  if (body.displayName !== undefined) data.displayName = text(body.displayName, 40) || null;
+  if (body.avatar !== undefined) data.avatar = avatar(body.avatar, 'p');
+  if (typeof body.allowSearch === 'boolean') data.allowSearch = body.allowSearch;
+  res.json({ user: await updateProfile(req.user.id, data) });
 };
 
-export const createGroup = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const { name, memberIds } = req.body;
-    const creatorId = req.user!.userId;
-    const ip = req.ip || 'unknown';
-
-    if (!name || name.trim().length < 2) {
-      res.status(400).json({ error: 'نام گروه حداقل ۲ کاراکتر باشد' });
-      return;
-    }
-
-    const conversation = await createGroupConversation(
-      creatorId,
-      name,
-      Array.isArray(memberIds) ? memberIds : [],
-      ip
-    );
-
-    res.status(201).json({ conversation });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'خطا در ساخت گروه';
-    res.status(400).json({ error: msg });
-  }
+export const listConversations = async (req: AuthRequest, res: Response) => {
+  res.json({ conversations: await conversations.listConversations(req.user.id) });
 };
 
-export const joinGroup = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const { inviteLink } = req.params;
-    const userId = req.user!.userId;
-    const ip = req.ip || 'unknown';
-
-    const conversation = await joinGroupByInviteLink(inviteLink, userId, ip);
-    res.json({ conversation });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'خطا در پیوستن به گروه';
-    res.status(400).json({ error: msg });
-  }
+export const getConversation = async (req: AuthRequest, res: Response) => {
+  res.json({ conversation: await conversations.getConversation(idParam(req.params.id), req.user.id) });
 };
 
-export const getConversations = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const userId = req.user!.userId;
-    const conversations = await getUserConversations(userId);
-    res.json({ conversations });
-  } catch {
-    res.status(500).json({ error: 'خطای سرور' });
-  }
+export const startDirect = async (req: AuthRequest, res: Response) => {
+  res.json({ conversation: await conversations.startDirect(req.user.id, idParam(req.params.userId)) });
 };
 
-export const getMessages = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const conversationId = parseInt(req.params.conversationId);
-    const userId = req.user!.userId;
-    const page = parseInt(req.query.page as string) || 1;
-
-    const messages = await getConversationMessages(conversationId, userId, page);
-    res.json({ messages });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'خطا در دریافت پیام‌ها';
-    res.status(400).json({ error: msg });
-  }
+export const createGroup = async (req: AuthRequest, res: Response) => {
+  const memberIds = Array.isArray(req.body.memberIds) ? req.body.memberIds.map(idParam) : [];
+  const input = { name: text(req.body.name, 60), avatar: avatar(req.body.avatar ?? null, 'g'), memberIds };
+  res.status(201).json({ conversation: await conversations.createGroup(req.user.id, input, ip(req)) });
 };
 
-// ===== INVITE CODE (Admin) =====
-export const createInviteCode = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const userId = req.user!.userId;
-    const ip = req.ip || 'unknown';
-    const { maxUses = 5 } = req.body;
-
-    const code = uuidv4().split('-')[0].toUpperCase(); // مثل: A1B2C3D4
-
-    const invite = await prisma.inviteCode.create({
-      data: {
-        code,
-        maxUses: Number(maxUses),
-        createdBy: userId,
-      },
-    });
-
-    await logAction('INVITE_CREATED', ip, userId, { code, maxUses });
-
-    res.status(201).json({ invite });
-  } catch {
-    res.status(500).json({ error: 'خطا در ساخت کد دعوت' });
-  }
+export const patchGroup = async (req: AuthRequest, res: Response) => {
+  const data: { name?: string; avatar?: string | null } = {};
+  if (req.body.name !== undefined) data.name = text(req.body.name, 60);
+  if (req.body.avatar !== undefined) data.avatar = avatar(req.body.avatar, 'g');
+  res.json({ conversation: await conversations.updateGroup(idParam(req.params.id), req.user.id, data) });
 };
 
-export const getInviteCodes = async (req: AuthRequest, res: Response): Promise<void> => {
-  try {
-    const userId = req.user!.userId;
-    const role = req.user!.role;
+export const previewInvite = async (req: AuthRequest, res: Response) => {
+  res.json({ group: await conversations.previewInvite(req.params.link, req.user.id) });
+};
 
-    const where = role === 'ADMIN' ? {} : { createdBy: userId };
+export const joinGroup = async (req: AuthRequest, res: Response) => {
+  res.json({ conversation: await conversations.joinByInvite(req.params.link, req.user.id, ip(req)) });
+};
 
-    const invites = await prisma.inviteCode.findMany({
-      where,
-      include: { creator: { select: { username: true } } },
-      orderBy: { createdAt: 'desc' },
-    });
+export const rotateInvite = async (req: AuthRequest, res: Response) => {
+  res.json({ conversation: await conversations.rotateInvite(idParam(req.params.id), req.user.id) });
+};
 
-    res.json({ invites });
-  } catch {
-    res.status(500).json({ error: 'خطای سرور' });
-  }
+export const muteConversation = async (req: AuthRequest, res: Response) => {
+  res.json(await conversations.setMuted(idParam(req.params.id), req.user.id, Boolean(req.body.muted)));
+};
+
+export const pinMessage = async (req: AuthRequest, res: Response) => {
+  const messageId = optionalId(req.body.messageId) ?? null;
+  res.json({ conversation: await conversations.setPinned(idParam(req.params.id), req.user.id, messageId) });
+};
+
+export const removeMember = async (req: AuthRequest, res: Response) => {
+  res.json(await conversations.removeMember(idParam(req.params.id), req.user.id, idParam(req.params.userId), ip(req)));
+};
+
+export const listMessages = async (req: AuthRequest, res: Response) => {
+  const { before, after, around } = req.query;
+  const cursor = { before: optionalId(before), after: optionalId(after), around: optionalId(around) };
+  res.json(await messages.getMessages(idParam(req.params.id), req.user.id, cursor));
+};
+
+export const listMedia = async (req: AuthRequest, res: Response) => {
+  res.json({ media: await messages.getMedia(idParam(req.params.id), req.user.id) });
+};
+
+export const searchMessages = async (req: AuthRequest, res: Response) => {
+  const conversationId = optionalId(req.query.conversationId);
+  res.json({ messages: await messages.searchMessages(req.user.id, text(req.query.q, 80), conversationId) });
+};
+
+export const patchMessage = async (req: AuthRequest, res: Response) => {
+  const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
+  res.json({ message: await messages.editMessage(idParam(req.params.id), req.user.id, content) });
+};
+
+export const deleteMessage = async (req: AuthRequest, res: Response) => {
+  res.json({ message: await messages.deleteMessage(idParam(req.params.id), req.user.id) });
+};
+
+export const reactToMessage = async (req: AuthRequest, res: Response) => {
+  res.json({ message: await messages.toggleReaction(idParam(req.params.id), req.user.id, text(req.body.emoji, 16)) });
+};
+
+export const uploadFile = async (req: AuthRequest, res: Response) => {
+  if (!req.file) throw badRequest('فایلی فرستاده نشده است');
+  const kind: AttachmentKind = ['image', 'voice'].includes(req.body.kind) ? req.body.kind : 'file';
+  const { id } = await saveUpload(req.file, req.user.id, kind, req.body);
+  res.status(201).json({ id });
+};
+
+export const myInvite = async (req: AuthRequest, res: Response) => {
+  res.json({ invite: await invites.getMyInvite(req.user.id) });
+};
+
+export const createMyInvite = async (req: AuthRequest, res: Response) => {
+  res.status(201).json({ invite: await invites.createMyInvite(req.user.id, ip(req)) });
 };

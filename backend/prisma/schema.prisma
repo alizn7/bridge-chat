@@ -4,22 +4,26 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model User {
-  id           Int      @id @default(autoincrement())
-  username     String   @unique
+  id           Int       @id @default(autoincrement())
+  username     String    @unique
   displayName  String?
   passwordHash String
-  role         String   @default("USER") // ADMIN, USER
-  isActive     Boolean  @default(true)
-  allowSearch  Boolean  @default(true)
-  createdAt    DateTime @default(now())
+  role         String    @default("USER") // ADMIN, USER
+  isActive     Boolean   @default(true)
+  allowSearch  Boolean   @default(true)
+  avatar       String?
+  tokenVersion Int       @default(0)
+  lastSeenAt   DateTime?
+  createdAt    DateTime  @default(now())
 
-  sentMessages  Message[]      @relation("SentMessages")
-  logs          Log[]
-  conversations Conversation[] @relation("ConversationParticipants")
+  sentMessages       Message[]    @relation("SentMessages")
+  logs               Log[]
+  memberships        Membership[]
+  reactions          Reaction[]
+  attachments        Attachment[]
   inviteCodesCreated InviteCode[] @relation("InviteCreator")
 }
 
@@ -30,38 +34,101 @@ model InviteCode {
   usedCount Int      @default(0)
   isActive  Boolean  @default(true)
   createdBy Int
-  creator   User     @relation("InviteCreator", fields: [createdBy], references: [id])
+  creator   User     @relation("InviteCreator", fields: [createdBy], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 }
 
 model Conversation {
-  id          Int      @id @default(autoincrement())
-  isGroup     Boolean  @default(false)
-  name        String?
-  inviteLink  String?  @unique
-  createdAt   DateTime @default(now())
+  id              Int      @id @default(autoincrement())
+  isGroup         Boolean  @default(false)
+  name            String?
+  avatar          String?
+  inviteLink      String?  @unique
+  directKey       String?  @unique // "smallerUserId:largerUserId"
+  pinnedMessageId Int?
+  pinnedMessage   Message? @relation("PinnedMessage", fields: [pinnedMessageId], references: [id], onDelete: SetNull)
+  lastMessageAt   DateTime @default(now())
+  createdAt       DateTime @default(now())
 
-  participants User[]    @relation("ConversationParticipants")
-  messages     Message[]
+  members  Membership[]
+  messages Message[]
+}
+
+model Membership {
+  conversationId Int
+  userId         Int
+  role           String       @default("MEMBER") // OWNER, MEMBER
+  lastReadId     Int          @default(0)
+  muted          Boolean      @default(false)
+  joinedAt       DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
 }
 
 model Message {
   id             Int          @id @default(autoincrement())
   content        String
-  type           String       @default("text") // text, image
+  type           String       @default("text") // text, image, voice, file, system
+  clientId       String? // set by the client so a retried send is stored once
   senderId       Int
-  sender         User         @relation("SentMessages", fields: [senderId], references: [id])
+  sender         User         @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
   conversationId Int
-  conversation   Conversation @relation(fields: [conversationId], references: [id])
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  replyToId      Int?
+  replyTo        Message?     @relation("Replies", fields: [replyToId], references: [id], onDelete: SetNull)
+  editedAt       DateTime?
+  deletedAt      DateTime?
   createdAt      DateTime     @default(now())
+
+  replies    Message[]      @relation("Replies")
+  pinnedIn   Conversation[] @relation("PinnedMessage")
+  reactions  Reaction[]
+  attachment Attachment?
+
+  @@unique([senderId, clientId])
+  @@index([conversationId, id])
+  @@index([createdAt])
+}
+
+model Reaction {
+  messageId Int
+  userId    Int
+  emoji     String
+  createdAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId, emoji])
+}
+
+model Attachment {
+  id         String   @id @default(uuid())
+  kind       String // image, voice, file
+  name       String
+  mime       String
+  size       Int
+  width      Int?
+  height     Int?
+  duration   Int? // seconds
+  uploaderId Int
+  uploader   User     @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  messageId  Int?     @unique
+  message    Message? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
 }
 
 model Log {
   id        Int      @id @default(autoincrement())
   userId    Int?
-  user      User?    @relation(fields: [userId], references: [id])
-  action    String   // LOGIN, REGISTER, MSG_SENT, INVITE_USED, INVITE_CREATED
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
   ip        String
-  meta      String?  // اطلاعات اضافی JSON
+  meta      String? // JSON
   createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([action])
 }

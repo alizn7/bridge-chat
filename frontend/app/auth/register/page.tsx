@@ -1,130 +1,114 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { toast } from 'sonner';
-import { api } from '@/lib/api';
-import { reconnectSocket } from '@/lib/socket';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { Field, PasswordField, safeNext } from '@/components/AuthFields';
+import { Logo } from '@/components/Logo';
+import SceneCard from '@/components/scene/SceneCard';
+import { api, setToken } from '@/lib/api';
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
-  const [form, setForm] = useState({
-    username: '',
-    password: '',
-    displayName: '',
-    inviteCode: '',
-  });
-  const [loading, setLoading] = useState(false);
+  const params = useSearchParams();
+  const next = params.get('next');
+  const [form, setForm] = useState({ inviteCode: params.get('code') ?? '', displayName: '', username: '', password: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-
+    setBusy(true);
+    setError('');
     try {
-      const res = await api.register(form) as { token: string; user: { userId: number; username: string; role: string } };
-      localStorage.setItem('bridge_token', res.token);
-      localStorage.setItem('bridge_user', JSON.stringify(res.user));
-      reconnectSocket();
-      toast.success('ثبت‌نام موفق! خوش آمدید');
-      router.push('/chat');
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'خطا در ثبت‌نام');
-    } finally {
-      setLoading(false);
+      const { token } = await api.register(form);
+      setToken(token);
+      router.replace(safeNext(next));
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-950 px-4">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-600 rounded-2xl mb-4">
-            <span className="text-3xl">🌉</span>
-          </div>
-          <h1 className="text-3xl font-bold text-white">پل</h1>
-          <p className="text-gray-400 mt-1">ساخت حساب جدید</p>
-        </div>
-
-        <div className="bg-gray-900 rounded-2xl p-8 border border-gray-800 shadow-2xl">
-          <h2 className="text-xl font-bold text-white mb-6">ثبت‌نام</h2>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm text-gray-400 mb-1">کد دعوت *</label>
-              <input
-                type="text"
-                value={form.inviteCode}
-                onChange={(e) => setForm({ ...form, inviteCode: e.target.value.toUpperCase() })}
-                placeholder="INVITE-CODE"
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition-colors font-mono tracking-widest"
-                required
-                dir="ltr"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm text-gray-400 mb-1">نام کاربری *</label>
-              <div className="relative">
-                <span className="absolute right-3 top-3 text-gray-500">@</span>
-                <input
-                  type="text"
-                  value={form.username}
-                  onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase() })}
-                  placeholder="username"
-                  className="w-full bg-gray-800 border border-gray-700 rounded-xl pr-8 pl-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
-                  required
-                  pattern="[a-zA-Z0-9_.]+"
-                  minLength={3}
-                  maxLength={30}
-                  dir="ltr"
-                />
-              </div>
-              <p className="text-xs text-gray-600 mt-1">فقط حروف انگلیسی، عدد، نقطه، آندرلاین</p>
-            </div>
-
-            <div>
-              <label className="block text-sm text-gray-400 mb-1">نام نمایشی</label>
-              <input
-                type="text"
-                value={form.displayName}
-                onChange={(e) => setForm({ ...form, displayName: e.target.value })}
-                placeholder="علی احمدی (اختیاری)"
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm text-gray-400 mb-1">رمز عبور *</label>
-              <input
-                type="password"
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder="حداقل ۶ کاراکتر"
-                className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
-                required
-                minLength={6}
-                dir="ltr"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-colors mt-2"
-            >
-              {loading ? 'در حال ثبت‌نام...' : 'ساخت حساب'}
-            </button>
-          </form>
-
-          <p className="text-center text-gray-500 text-sm mt-6">
-            حساب دارید؟{' '}
-            <Link href="/auth/login" className="text-blue-400 hover:text-blue-300">
-              ورود
-            </Link>
-          </p>
-        </div>
+    <>
+      <div className="mb-6 text-center">
+        <Link href="/" aria-label="صفحه‌ی اصلی گذر">
+          <Logo className="mx-auto" />
+        </Link>
+        <h1 className="mt-2 font-display text-[30px]">ساخت حساب جدید</h1>
+        <p className="mt-1 text-[15px] text-muted">کدی را که دوستتان فرستاده وارد کنید.</p>
       </div>
-    </div>
+      <form onSubmit={submit} className="space-y-5">
+        <div className="relative rounded-[22px] bg-selected p-5 before:absolute before:-right-[11px] before:top-1/2 before:h-[22px] before:w-[22px] before:-translate-y-1/2 before:rounded-full before:bg-panel after:absolute after:-left-[11px] after:top-1/2 after:h-[22px] after:w-[22px] after:-translate-y-1/2 after:rounded-full after:bg-panel">
+          <label htmlFor="invite" className="label">
+            کد دعوت
+          </label>
+          <input
+            id="invite"
+            dir="ltr"
+            required
+            autoFocus={!form.inviteCode}
+            autoComplete="off"
+            spellCheck={false}
+            value={form.inviteCode}
+            onChange={(e) => setForm((f) => ({ ...f, inviteCode: e.target.value.toUpperCase() }))}
+            placeholder="GZR-XXXX-XXXX"
+            className="h-[60px] w-full rounded-[20px] border-2 border-dashed border-coral bg-panel text-center text-xl font-bold tracking-[.08em] outline-none placeholder:font-medium placeholder:text-muted/50 focus:border-solid"
+          />
+        </div>
+        <Field label="نام نمایشی" value={form.displayName} onChange={set('displayName')} maxLength={40} placeholder="مثلاً سارا" autoComplete="name" />
+        <Field
+          label="نام کاربری"
+          hint="حروف انگلیسی، عدد، نقطه و خط زیر"
+          dir="ltr"
+          required
+          minLength={3}
+          maxLength={30}
+          pattern="[a-zA-Z0-9_.]+"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="sara.design"
+          value={form.username}
+          onChange={(e) => setForm((f) => ({ ...f, username: e.target.value.toLowerCase() }))}
+        />
+        <PasswordField
+          label="رمز عبور"
+          required
+          minLength={6}
+          autoComplete="new-password"
+          placeholder="حداقل ۶ نویسه"
+          value={form.password}
+          onChange={set('password')}
+        />
+        {error && (
+          <p role="alert" className="rounded-2xl bg-selected px-4 py-3 text-sm font-semibold text-accent">
+            {error}
+          </p>
+        )}
+        <button className="btn btn-primary h-[52px] w-full text-base" disabled={busy}>
+          {busy ? 'در حال ساخت حساب…' : 'ساخت حساب'}
+        </button>
+      </form>
+      <p className="mt-6 text-center text-[15px] text-muted">
+        حساب دارید؟{' '}
+        <Link className="font-bold text-accent" href={next ? `/auth/login?next=${encodeURIComponent(next)}` : '/auth/login'}>
+          ورود
+        </Link>
+      </p>
+    </>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <SceneCard>
+      <Suspense>
+        <RegisterForm />
+      </Suspense>
+    </SceneCard>
   );
 }

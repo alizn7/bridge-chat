@@ -1,20 +1,14 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
-import { register, login, getMe } from '../controllers/auth.controller';
-import { authMiddleware } from '../middleware/auth.middleware';
+import * as c from '../controllers/auth.controller';
+import { authenticate } from '../middleware/auth.middleware';
+import { authLimiter, passwordLimiter } from '../middleware/limits';
+import { handle } from '../utils/http';
 
 const router = Router();
 
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 دقیقه
-  max: 10,
-  message: { error: 'تلاش‌های زیاد. ۱۵ دقیقه صبر کنید' },
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-
-router.post('/register', authLimiter, register);
-router.post('/login', authLimiter, login);
-router.get('/me', authMiddleware, getMe);
+router.post('/register', authLimiter, handle(c.register));
+router.post('/login', authLimiter, handle(c.login));
+router.get('/me', authenticate, handle(c.me));
+router.post('/password', authenticate, passwordLimiter, handle(c.password));
 
 export default router;

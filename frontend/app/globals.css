@@ -2,162 +2,150 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── Local Vazirmatn font (optional) ──
-   Self-hosted so the app keeps working on a national / offline network with no
-   external CDN. The binaries are NOT committed (see frontend/public/fonts/README).
-   If the files are absent the `font-display: swap` + the system-font fallback in
-   the `body` rule below take over automatically, so the UI still renders cleanly. */
-@font-face {
-  font-family: 'Vazir';
-  src: url('/fonts/Vazir.woff2') format('woff2'),
-       url('/fonts/Vazir.woff') format('woff');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Vazir';
-  src: url('/fonts/Vazir-Bold.woff2') format('woff2'),
-       url('/fonts/Vazir-Bold.woff') format('woff');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-/* ── CSS Variables ── */
 :root {
-  direction: rtl;
-
-  --bg-base:      #080c14;
-  --bg-surface:   #0f1623;
-  --bg-elevated:  #151d2e;
-  --bg-hover:     #1a2338;
-  --bg-active:    #1f2a42;
-
-  --border:       #1e2d47;
-  --border-light: #253452;
-
-  --text-primary:   #e8edf5;
-  --text-secondary: #7a90b0;
-  --text-muted:     #3d5070;
-
-  --accent:       #3b82f6;
-  --accent-hover: #2563eb;
-  --accent-glow:  rgba(59, 130, 246, 0.15);
-
-  --green:  #22c55e;
-  --red:    #ef4444;
-  --amber:  #f59e0b;
-  --purple: #a855f7;
-  --teal:   #14b8a6;
-
-  --shadow-sm: 0 1px 3px rgba(0,0,0,0.4);
-  --shadow-md: 0 4px 16px rgba(0,0,0,0.5);
-  --shadow-lg: 0 8px 32px rgba(0,0,0,0.6);
-
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  color-scheme: light;
+  --canvas: 13 61 71;
+  --panel: 255 255 255;
+  --field: 238 245 244;
+  --chat: 220 236 234;
+  --line: 215 229 228;
+  --ink: 8 40 47;
+  --muted: 86 112 119;
+  --accent: 190 54 24;
+  --selected: 255 228 219;
+  --bubble: 255 255 255;
+  --own: 13 79 91;
+  --own-ink: 255 255 255;
+  --good: 20 122 88;
+  --arch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='72' fill='none' stroke='%23c7dfdd' stroke-width='3'%3E%3Cpath d='M0 46V31a30 30 0 0 1 60 0v15'/%3E%3C/svg%3E");
 }
 
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-html { height: 100%; }
-
-body {
-  font-family: 'Vazir', ui-sans-serif, system-ui, sans-serif;
-  background-color: var(--bg-base);
-  color: var(--text-primary);
-  direction: rtl;
-  height: 100%;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: 4 26 31;
+  --panel: 13 47 55;
+  --field: 21 64 74;
+  --chat: 9 40 48;
+  --line: 28 71 81;
+  --ink: 236 245 244;
+  --muted: 148 179 183;
+  --accent: 255 148 120;
+  --selected: 74 42 37;
+  --bubble: 22 67 80;
+  --own: 255 114 83;
+  --own-ink: 43 12 4;
+  --good: 70 211 160;
+  --arch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='72' fill='none' stroke='%230f363d' stroke-width='3'%3E%3Cpath d='M0 46V31a30 30 0 0 1 60 0v15'/%3E%3C/svg%3E");
 }
 
-/* ── Scrollbar ── */
-::-webkit-scrollbar        { width: 5px; height: 5px; }
-::-webkit-scrollbar-track  { background: transparent; }
-::-webkit-scrollbar-thumb  { background: var(--border-light); border-radius: 99px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
-
-/* ── Selection ── */
-::selection { background: var(--accent-glow); color: var(--text-primary); }
-
-/* ── Gradient mesh background ── */
-.mesh-bg {
-  background-color: var(--bg-base);
-  background-image:
-    radial-gradient(ellipse 60% 40% at 20% 20%, rgba(59,130,246,0.06) 0%, transparent 60%),
-    radial-gradient(ellipse 50% 50% at 80% 80%, rgba(168,85,247,0.04) 0%, transparent 60%);
-}
-
-/* ── Typing animation ── */
-@keyframes bounce-dot {
-  0%, 80%, 100% { transform: scale(0.4); opacity: 0.4; }
-  40%           { transform: scale(1);   opacity: 1; }
-}
-.typing-dot {
-  animation: bounce-dot 1.4s infinite ease-in-out;
-  border-radius: 50%;
-  background: var(--text-muted);
-}
-.typing-dot:nth-child(1) { animation-delay: -0.32s; }
-.typing-dot:nth-child(2) { animation-delay: -0.16s; }
-.typing-dot:nth-child(3) { animation-delay: 0s; }
-
-/* ── Message animation ── */
-@keyframes msg-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.msg-in { animation: msg-in 0.18s ease-out forwards; }
-
-/* ── Fade in ── */
-@keyframes fade-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-.fade-in { animation: fade-in 0.25s ease-out; }
-
-/* ── Online glow ── */
-@keyframes glow-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0.4); }
-  50%       { box-shadow: 0 0 0 4px transparent; }
-}
-.online-indicator { animation: glow-pulse 2s infinite; }
-
-/* ── Shimmer skeleton ── */
-@keyframes shimmer {
-  0%   { background-position: -200% 0; }
-  100% { background-position:  200% 0; }
-}
-.skeleton {
-  background: linear-gradient(90deg, var(--bg-elevated) 25%, var(--bg-hover) 50%, var(--bg-elevated) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
-  border-radius: var(--radius-sm);
-}
-
-/* ── Input focus ring ── */
-.focus-ring:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-glow);
-}
-
-/* ── PWA safe area ── */
-@supports (padding: env(safe-area-inset-bottom)) {
-  .chat-input-area {
-    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 2.5px solid #ffc46b;
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: rgb(255 196 107 / 0.5);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--muted) / 0.35) transparent;
   }
 }
 
-/* ── Mobile responsive ── */
-@media (max-width: 768px) {
-  .desktop-only { display: none !important; }
+@layer components {
+  .btn {
+    @apply inline-flex h-11 shrink-0 items-center justify-center gap-2.5 whitespace-nowrap rounded-full px-5 text-sm font-bold transition active:scale-[.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-coral text-coral-ink hover:brightness-105;
+  }
+  .btn-soft {
+    @apply bg-field text-ink hover:brightness-95 dark:hover:brightness-110;
+  }
+  .btn-danger {
+    @apply bg-selected text-accent hover:brightness-95 dark:hover:brightness-110;
+  }
+  .icon-btn {
+    @apply grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted transition hover:bg-field hover:text-ink disabled:opacity-40;
+  }
+  .input {
+    @apply h-[52px] w-full rounded-[18px] border-2 border-line bg-transparent px-4 text-base font-medium text-ink outline-none transition placeholder:font-normal placeholder:text-muted focus:border-lagoon;
+  }
+  .label {
+    @apply mb-2 block text-sm font-semibold;
+  }
+  .card {
+    @apply rounded-card border-2 border-line p-5 sm:p-6;
+  }
+  .chip {
+    @apply inline-flex items-center rounded-xl bg-field px-3 py-1 text-[13px] font-semibold;
+  }
+  .page {
+    @apply h-full overflow-y-auto rounded-b-panel bg-panel px-4 py-5 sm:px-9 sm:py-10 md:rounded-panel;
+  }
+  .page-title {
+    @apply font-display text-[26px] leading-tight sm:text-[38px];
+  }
+  .chat-pattern {
+    background-color: rgb(var(--chat));
+    background-image: var(--arch);
+  }
 }
-@media (min-width: 769px) {
-  .mobile-only { display: none !important; }
+
+@layer utilities {
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.scene-star {
+  animation: twinkle 4s ease-in-out infinite;
+}
+.scene-glow {
+  animation: glow 5s ease-in-out infinite;
+}
+.scene-ripple {
+  animation: ripple 6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes twinkle {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes glow {
+  50% {
+    opacity: 0.7;
+  }
+}
+@keyframes ripple {
+  50% {
+    transform: scaleX(0.86);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
